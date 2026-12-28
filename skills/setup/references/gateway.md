@@ -50,7 +50,25 @@ npx wrangler secret put PINSHIFT_TOKEN
 
 `--site` ties the token to that one site. Leave it out only for one Worker that serves several sites: the token then works for every site whose access is `login`. It never works for a site on review links.
 
-After an update of pinshift, run `gateway init` again and deploy: `worker.js` is replaced, your `wrangler.jsonc` is kept.
+After an update of pinshift, run `pinshift gateway init <that directory>` again, with the directory alone, and deploy: `worker.js` is replaced, your `wrangler.jsonc` is kept. The first line of `worker.js` says which pinshift release wrote it.
+
+## Deploy it from a pipeline
+
+The two files hold no secret, so they can live in the site's repository and its pipeline can deploy them, like the site's own Worker. The gateway token is the one thing that stays out: put it once with `npx wrangler secret put PINSHIFT_TOKEN`. Cloudflare never deletes a secret on a deploy, so the pipeline needs no copy of it.
+
+1. Commit the directory with `worker.js` and `wrangler.jsonc`. Keep `.wrangler/`, which Wrangler leaves beside them, out of the repository.
+2. Let the pipeline run `npx wrangler deploy` in that directory, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from its secret store.
+3. Give that API token two account permissions: Workers Scripts: Edit, and Connectivity Directory: Bind for the VPC service binding. Without the second one Cloudflare refuses the deploy with error 10196.
+4. Where the site's own Worker has a service binding to the gateway, deploy the gateway first. Cloudflare refuses a Worker whose binding points at a Worker that does not exist.
+
+An update of pinshift is then a normal change: `pinshift gateway init <that directory>`, commit, and the pipeline deploys it.
+
+Two things that come up:
+
+- A secret scanner may take the 64 hex digits of `ACCESS_AUD` for a key. It is the audience tag of the Access application, which every login for it carries, and it opens nothing. Mark the line as allowed in the scanner's own way, for gitleaks with a `gitleaks:allow` comment.
+- To move a gateway that was deployed by hand, check first that the pipeline would upload what is live. `npx wrangler deploy --dry-run --outdir <dir>` writes the module without uploading it. Compare it with the one Cloudflare holds (`GET /accounts/<account>/workers/scripts/<name>/content/v2`). When they are equal, the first deploy from the pipeline changes nothing.
+
+This section comes from moving one real gateway into a GitHub Actions workflow. The dry run and the comparison were done there. Its first deploy from the pipeline has not happened yet.
 
 ## Two ways to attach the Worker
 

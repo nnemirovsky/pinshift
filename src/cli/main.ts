@@ -358,7 +358,7 @@ const COMMANDS: Record<string, Command> = {
   },
 
   'gateway init': {
-    usage: 'pinshift gateway init <dir> --host <host>=<site> [--host <host>=<site>]... --team <team> --aud <tag> [--vpc-service <id>] [--front]',
+    usage: 'pinshift gateway init <dir> [--host <host>=<site>]... [--team <team>] [--aud <tag>] [--vpc-service <id>] [--front]',
     summary: 'Write a Cloudflare Worker that lets signed-in people review a site.',
     options: { host: { type: 'string', multiple: true }, team: { type: 'string' }, aud: { type: 'string' }, 'vpc-service': { type: 'string' }, name: { type: 'string' }, front: { type: 'boolean' } },
     help: [
@@ -368,15 +368,11 @@ const COMMANDS: Record<string, Command> = {
       '  --vpc-service <id>        The Workers VPC service that reaches pinshift through a Cloudflare Tunnel. Fill it in later when it does not exist yet.',
       '  --front                   Put the Worker on a route in front of the hosts, so the site itself needs no change. Without it the site\'s own Worker calls it through a service binding.',
       '  --name <name>             Name of the Worker. Default pinshift-gateway.',
-      'It writes worker.js and wrangler.jsonc. Run it again after an update of pinshift: worker.js is replaced, a wrangler.jsonc that is there is kept.',
+      'It writes worker.js and wrangler.jsonc, and needs --host, --team and --aud for that. After an update of pinshift, run it again with the directory alone: worker.js is replaced, and the wrangler.jsonc that is there is kept as it is.',
     ],
     async run(ctx) {
       const dir = one(ctx.args, 'the directory to write to', COMMANDS['gateway init']!.usage);
-      const team = str(ctx.values, 'team');
-      const aud = str(ctx.values, 'aud');
-      const hosts = list(ctx.values, 'host');
-      if (!team || !aud || hosts.length === 0) throw new CliError(`Give --host, --team and --aud. Usage: ${COMMANDS['gateway init']!.usage}`);
-      const result = initGateway({ dir: resolve(ctx.io.cwd, dir), hosts, team, aud, vpcService: str(ctx.values, 'vpc-service') ?? null, front: ctx.values.front === true, name: str(ctx.values, 'name') ?? 'pinshift-gateway' });
+      const result = initGateway({ dir: resolve(ctx.io.cwd, dir), hosts: list(ctx.values, 'host'), team: str(ctx.values, 'team') ?? null, aud: str(ctx.values, 'aud') ?? null, vpcService: str(ctx.values, 'vpc-service') ?? null, front: ctx.values.front === true, name: str(ctx.values, 'name') ?? 'pinshift-gateway' });
       show(ctx, result, describeGateway(result));
     },
   },

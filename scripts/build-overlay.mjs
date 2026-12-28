@@ -1,7 +1,7 @@
 // Bundles the overlay into one classic script: dist/pinshift.js, served by the service at /pinshift.js.
 // And the gateway Worker into one module: dist/gateway-worker.js, which `pinshift gateway init` copies.
 import { build } from 'esbuild';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,7 @@ await build({
 });
 console.log(`dist/pinshift.js ${(statSync(outfile).size / 1024).toFixed(1)} kB`);
 
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const worker = join(root, 'dist', 'gateway-worker.js');
 await build({
   entryPoints: [join(root, 'src', 'gateway', 'worker.ts')],
@@ -32,7 +33,8 @@ await build({
   platform: 'neutral',
   target: ['es2022'],
   legalComments: 'none',
-  banner: { js: '// The pinshift gateway. Written by `pinshift gateway init`, run it again to update. Do not edit. MIT.' },
+  // The version lets a copy that is kept in another repository say which release it is.
+  banner: { js: `// The pinshift gateway ${version}. Written by \`pinshift gateway init\`, run it again to update. Do not edit. MIT.` },
   logLevel: 'warning',
 });
 console.log(`dist/gateway-worker.js ${(statSync(worker).size / 1024).toFixed(1)} kB`);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { initGateway } from '../../src/cli/gateway.ts';
+import { describeGateway, initGateway } from '../../src/cli/gateway.ts';
 import worker from '../../src/gateway/worker.ts';
 
 const AUD = 'c'.repeat(64);
@@ -90,6 +90,18 @@ test('gateway init writes the Worker and keeps settings that were changed', () =
     writeFileSync(made.config, 'mine');
     assert.equal(initGateway(input).config_written, false);
     assert.equal(readFileSync(made.config, 'utf8'), 'mine');
+
+    // An update after a new pinshift: the directory alone is enough.
+    writeFileSync(made.worker, 'old');
+    const bare = { dir, hosts: [], team: null, aud: null, vpcService: null, front: false, name: 'gw' };
+    const updated = initGateway(bare);
+    assert.equal(updated.config_written, false);
+    assert.equal(readFileSync(made.config, 'utf8'), 'mine');
+    assert.match(readFileSync(made.worker, 'utf8'), new RegExp(`^// The pinshift gateway ${updated.version.replaceAll('.', '\\.')}\\. `), 'the file says which release wrote it');
+    const told = describeGateway(updated);
+    assert.match(told, /Kept .*wrangler\.jsonc/);
+    assert.doesNotMatch(told, /token create|secret put/, 'an update asks for no token');
+    assert.throws(() => initGateway({ ...bare, dir: join(dir, 'new') }), /--host, --team and --aud/, 'a new directory needs its settings');
     for (const bad of [{ hosts: ['example.com'] }, { hosts: ['https://example.com=shop'] }, { aud: 'x' }, { team: 'acme.cloudflareaccess.com' }]) assert.throws(() => initGateway({ ...input, ...bad }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
