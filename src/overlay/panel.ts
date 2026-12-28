@@ -24,7 +24,7 @@ export function openPanel(ctx: Ctx, onClose: () => void): NotesPanel {
 
   const row = (note: Note): HTMLElement => {
     const here = note.page.path === store.state.path;
-    const where = note.anchor ? describe(note.anchor) : note.region ? 'area' : 'page';
+    const where = note.anchor ? describe(note.anchor) : note.region ? 'area' : 'screen';
     return h(
       'button',
       {

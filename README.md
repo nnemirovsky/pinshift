@@ -30,9 +30,12 @@ It works in any browser, Safari and iPhone included, because the overlay is a sc
 | Tweak | Exact changes: text retyped in place, spacing, type, colours and box values previewed live, with before and after. |
 | Move | A drag, a resize or a new place among siblings, as a request and not as pixels to paste. |
 | Region | A rectangle over an area that is no single element. |
+| Screen | An overview note about everything in view, with no element picked. It records which part of the page was on screen. |
 | Notes | Everything on this page or all pages, what waits to be sent, what waits to be checked. |
 
 Previews never write to the page's markup or inline styles. They are held animations and constructed stylesheets, so the site's own code keeps running untouched and everything is gone on reload.
+
+![A note about the whole screen: the frame shows what it covers](docs/img/screen.png)
 
 ![A fixed note: what the agent did, and whether this page has it yet](docs/img/thread.png)
 
@@ -115,6 +118,7 @@ And decide who gets the tag: staff only, a second hostname behind Cloudflare Acc
 - Tokens are scoped: a reviewer token works for one site, and an agent never sees a draft, only what the reviewer sent.
 - The overlay never evaluates text from the service, builds its interface without HTML strings, and runs under a strict Content-Security-Policy with Trusted Types.
 - Screenshots are drawn in the browser from a copy of the element. Typed input values are left out, and images from other origins are replaced by grey boxes.
+- The one exception is the screenshot of a whole-screen note: real pixels of the tab, taken through the browser's own sharing prompt, only when the reviewer clicks for it, and only where the browser can share the single tab.
 - The codecast token and other secrets stay in the service. Nothing but a site id and the service's address goes into a site.
 
 Report a vulnerability through the private form linked in [SECURITY.md](SECURITY.md).
@@ -123,10 +127,10 @@ Report a vulnerability through the private form linked in [SECURITY.md](SECURITY
 
 Version 0.1. What has been run:
 
-- The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, send, fix, accept, reopen, hide, a live site with confirmation, a phone, and a page with a strict CSP (`npm run test:e2e`).
+- The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a phone, and a page with a strict CSP (`npm run test:e2e`).
 - The service, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`).
 
-What has not been run yet: a real codecast or T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, and Safari on a real iPhone. The docs for each say so too.
+What has not been run yet: a real codecast or T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
 
 ## Development
 

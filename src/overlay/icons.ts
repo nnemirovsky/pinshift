@@ -5,6 +5,7 @@ export const ICONS = {
   tweak: '<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/>',
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   region: '<rect x="4.5" y="4.5" width="15" height="15" stroke-dasharray="3 3"/>',
+  screen: '<path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4"/><path d="M9 10.500h6M9 13.500h4"/>',
   browse: '<path d="M6 4l12 7-5.2 1.5L11 18z"/>',
   notes: '<path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01"/>',
   send: '<path d="M5 12l14-7-5 14-2.5-5.5z"/>',

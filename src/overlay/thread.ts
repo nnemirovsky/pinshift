@@ -6,7 +6,7 @@ import type { Message, Note } from '../shared/types.ts';
 import { describe, resolveAnchor } from './anchor.ts';
 import { KIND_LABEL, clock, editLines, ic, mark, pinFace, place, sessionLabel, statusText, type Ctx } from './ctx.ts';
 import { h } from './dom.ts';
-import { regionRect } from './picker.ts';
+import { inset, regionRect, screenOf } from './picker.ts';
 import { verify } from './verify.ts';
 
 export interface ThreadView {
@@ -26,8 +26,13 @@ export function openThread(ctx: Ctx, id: string, onClose: () => void): ThreadVie
     const note = store.state.notes.get(id);
     if (!note || note.page.path !== store.state.path) return null;
     if (el?.isConnected) return el.getBoundingClientRect();
-    return note.region ? regionRect(note.region) : null;
+    if (note.region) return regionRect(note.region);
+    const screen = screenOf(note);
+    return screen ? inset(regionRect(screen)) : null;
   };
+  const firstScreen = first.page.path === store.state.path ? screenOf(first) : null;
+  // A note about a whole screen: bring that screen back when the page has moved on.
+  if (firstScreen && Math.abs(window.scrollY - firstScreen.y) + Math.abs(window.scrollX - firstScreen.x) > 40) window.scrollTo(firstScreen.x, firstScreen.y);
   if (first.anchor && first.page.path === store.state.path) {
     el = resolveAnchor(first.anchor).el;
     if (el) {
@@ -77,7 +82,7 @@ export function openThread(ctx: Ctx, id: string, onClose: () => void): ThreadVie
         { class: 'head' },
         pinFace(note, 'static'),
         h('span', { class: 'title', style: 'font-size:14px' }, KIND_LABEL[note.kind]),
-        h('span', { class: 'anchor' }, note.anchor ? describe(note.anchor) : note.region ? 'area' : 'page'),
+        h('span', { class: 'anchor' }, note.anchor ? describe(note.anchor) : note.region ? 'area' : 'screen'),
         h('button', { type: 'button', class: 'x', 'aria-label': 'Close note', onclick: () => api.close() }, ic('close')),
       ),
       h('div', { class: 'hint' }, statusText(note) + (note.target ? `. Goes to ${sessionLabel(note.target)}` : '') + (here ? '' : `. On ${note.page.path}`)),

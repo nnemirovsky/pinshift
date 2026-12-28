@@ -109,15 +109,23 @@ export async function captureElement(el: Element): Promise<Shot | null> {
 }
 
 /**
- * The real pixels, through the browser's own screen-sharing prompt. Desktop browsers only, and only
- * from a click. `crop` is in viewport coordinates.
+ * The real pixels, through the browser's own screen-sharing prompt. Only from a click, and only where
+ * the browser can share this one tab (Chromium browsers today). `crop` is in viewport coordinates.
+ * `clear` runs once the tab is shared and returns what puts things back.
  */
-export async function captureScreen(crop: Rect | null): Promise<Shot | null> {
+export async function captureScreen(crop: Rect | null, clear?: () => () => void): Promise<Shot | null> {
   const media = navigator.mediaDevices;
   if (!media || typeof media.getDisplayMedia !== 'function') return null;
   let stream: MediaStream | null = null;
+  let restore: (() => void) | null = null;
   try {
     stream = await media.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true } as DisplayMediaStreamOptions);
+    // A window or a whole display would show more than the page, at a scale this code cannot know.
+    const surface = (stream.getVideoTracks()[0]?.getSettings() as { displaySurface?: string } | undefined)?.displaySurface;
+    if (surface !== 'browser') return null;
+    // Only now, with the tab shared, does the caller take its own things out of the picture: a prompt
+    // that is never answered must not leave them hidden.
+    restore = clear?.() ?? null;
     const video = document.createElement('video');
     video.muted = true;
     video.srcObject = stream;
@@ -136,6 +144,7 @@ export async function captureScreen(crop: Rect | null): Promise<Shot | null> {
   } catch {
     return null;
   } finally {
+    restore?.();
     stream?.getTracks().forEach((track) => track.stop());
   }
 }

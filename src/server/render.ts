@@ -109,6 +109,7 @@ const READING_GUIDE = [
   '- A text change is exact. Apply it verbatim where the markup is authored. If the current text is not the "-" line any more, stop and reply instead of overwriting newer text.',
   '- Style changes are computed values the reviewer watched on the page. Change the style where it is authored and keep what the codebase uses: map 36px to the project token or class, do not hard-code pixels over a variable.',
   '- A layout change is a request, not coordinates to paste.',
+  '- A whole screen note is an overview: it names no element. Work out from the comment, the screen box and the screenshot what it covers, and reply to ask when that leaves more than one reading.',
   '- A note of kind question wants an answer with pinshift_reply, not an edit.',
 ].join('\n');
 
@@ -137,6 +138,13 @@ export function renderNoteDetail(note: Note, site: Site | null): string {
       data.push(`  - css: ${oneLine(anchor.css, 400)}${anchor.text ? `  text: ${JSON.stringify(oneLine(anchor.text, 80))}` : ''}${anchor.source ? `  source: ${oneLine(anchor.source, 200)}` : ''}`);
     }
     if (note.also.length > 20) data.push(`  (${note.also.length - 20} more not shown)`);
+  }
+  if (!note.anchor && !note.region) {
+    const { viewport, scroll } = note.page;
+    data.push(
+      `Whole screen: the note is about everything the reviewer had in view, not one element. That was ${box({ x: scroll.x, y: scroll.y, w: viewport.w, h: viewport.h })} on the page` +
+        ` (a ${viewport.w}x${viewport.h} window scrolled ${Math.round(scroll.y)}px down${scroll.x ? ` and ${Math.round(scroll.x)}px right` : ''}).`,
+    );
   }
   if (note.region) {
     data.push(`Region the reviewer drew: ${box(note.region)} on the page.${note.anchor ? ' The element above is what contains it.' : ''} The note is about the area, not necessarily one element.`);

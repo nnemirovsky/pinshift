@@ -132,6 +132,12 @@ function parseLayoutEdit(value: unknown): LayoutEdit {
   throw badRequest('layout_edit.type must be move, reorder or resize.');
 }
 
+function parseScroll(value: unknown): PageContext['scroll'] {
+  if (value === null || value === undefined) return { x: 0, y: 0 };
+  const s = dict(value, 'page.scroll');
+  return { x: finite(s.x ?? 0, 'page.scroll.x'), y: finite(s.y ?? 0, 'page.scroll.y') };
+}
+
 function parsePage(value: unknown): PageContext {
   const p = dict(value, 'page');
   const url = copied(p.url, 'page.url', 2000);
@@ -155,6 +161,7 @@ function parsePage(value: unknown): PageContext {
       h: finite(v.h, 'page.viewport.h', 0, 100000),
       dpr: finite(v.dpr ?? 1, 'page.viewport.dpr', 0, 16),
     },
+    scroll: parseScroll(p.scroll),
     user_agent: copied(p.user_agent ?? '', 'page.user_agent', 400),
     build,
   };
@@ -179,9 +186,15 @@ function parseStyleEdits(value: unknown): StyleEdit[] {
   return value.map(parseStyleEdit);
 }
 
-/** Checks a whole note: it has to point at something and ask for something. */
+/** Checks a whole note: it has to ask for something. With no anchor and no region it is about the whole screen. */
 export function checkNoteContent(note: NoteInput): void {
-  if (!note.anchor && !note.region) throw badRequest('A note needs an anchor (an element) or a region (an area). Send one of them.');
+  if (!note.anchor && !note.region) {
+    if (note.also.length || note.text_edit || note.style_edits.length || note.layout_edit) {
+      throw badRequest('A note with no anchor and no region is about the whole screen, so it cannot carry element changes or further elements. Send an anchor, or leave those out.');
+    }
+    if (note.page.viewport.w < 1 || note.page.viewport.h < 1) throw badRequest('A note about the whole screen needs page.viewport, the size of that screen.');
+    if (note.comment.trim() === '') throw badRequest('A note about the whole screen needs a comment.');
+  }
   const asks = note.comment.trim() !== '' || note.text_edit !== null || note.style_edits.length > 0 || note.layout_edit !== null;
   if (!asks) throw badRequest('A note needs a comment, a text change, a style change or a layout change. Send at least one.');
 }

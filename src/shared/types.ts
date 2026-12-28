@@ -138,6 +138,8 @@ export interface PageContext {
   path: string;
   title: string;
   viewport: { w: number; h: number; dpr: number };
+  /** How far the page was scrolled. With `viewport` it says which part of the page was on screen. */
+  scroll: { x: number; y: number };
   user_agent: string;
   /** Commit the page was built from, read from the page (see BUILD_META_NAME), null when it has no stamp. */
   build: string | null;
@@ -153,11 +155,14 @@ export interface Note {
   kind: NoteKind;
   comment: string;
   page: PageContext;
-  /** Null for a note about an area with no element. */
+  /**
+   * Null for a note about no one element. With `region` null as well, the note is about the whole screen
+   * the reviewer had in front of them: `page.scroll` and `page.viewport` say which part of the page that was.
+   */
   anchor: Anchor | null;
   /** Further elements the same note applies to. */
   also: Anchor[];
-  /** The box the reviewer drew, for a note about an area. */
+  /** The box the reviewer drew, for a note about an area. Page coordinates. */
   region: Rect | null;
   text_edit: TextEdit | null;
   style_edits: StyleEdit[];
