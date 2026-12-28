@@ -25,7 +25,7 @@
     "build": "node scripts/build-overlay.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/overlay/tsconfig.json && tsc -p e2e/tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
-    "test:e2e": "node scripts/build-overlay.mjs && node --test \"e2e/**/*.e2e.ts\"",
+    "test:e2e": "node scripts/build-overlay.mjs && node --test --test-force-exit \"e2e/**/*.e2e.ts\"",
     "serve": "node src/cli/main.ts serve",
     "prepare": "npm run build"
   },
