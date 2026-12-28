@@ -4,7 +4,7 @@ Thanks for looking at `pinshift`. This covers the dev loop, the tests and how ch
 
 ## Dev loop
 
-Needs Node 24 or newer. The code is TypeScript that Node runs directly, so there is no build step for the service or the command.
+Needs Node 22.18 or newer. The code is TypeScript that Node runs directly, so there is no build step for the service or the command.
 
 ```sh
 npm install

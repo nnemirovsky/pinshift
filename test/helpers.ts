@@ -9,7 +9,8 @@ import type { TestService } from '../src/server/testing.ts';
 
 export const ORIGIN = 'http://localhost:3000';
 export const FIXTURE_SKILLS = fileURLToPath(new URL('./fixtures/skills', import.meta.url));
-export const CLI = fileURLToPath(new URL('../src/cli/main.ts', import.meta.url));
+/** The command as people start it. In a checkout it runs the source. */
+export const CLI = fileURLToPath(new URL('../bin/pinshift.js', import.meta.url));
 export const BIN = fileURLToPath(new URL('../bin/pinshift.js', import.meta.url));
 
 /** The smallest file that passes for a PNG by its first bytes. */
