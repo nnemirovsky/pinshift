@@ -51,16 +51,18 @@ fix(scope): stop doing the wrong thing
 
 ## Releases
 
-Set the same version in `package.json`, `package-lock.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`, merge that, then push the tag `v<version>`. The `release` workflow refuses a tag that disagrees with them, builds the package, attaches it to a GitHub release as `pinshift.tgz` and publishes the same file to npm.
+Set the new version in every file that names the old one (`git grep -F <old version>` lists them) and run `npm install --package-lock-only`. Merge that, then push the tag `v<version>`. The `release` workflow refuses a tag that disagrees with the manifests, builds the package, attaches it to a GitHub release as `pinshift.tgz` and publishes the same file to npm.
 
-npm accepts it from the workflow without a token, because the package names `release.yml` in this repository as its trusted publisher.
+npm takes it from the workflow without a token, because the package names `release.yml` in this repository as its trusted publisher. Two things about that are done by hand, by the owner of the npm account after `npm login`:
 
-That needs a package that exists, so the owner of the npm account publishes one version by hand, once. Make it a pre-release, right before a real release: npm drops a new trusted publisher that no release has used within two days.
+- **The first version.** npm cannot trust a workflow for a package that does not exist, so the `npm` job only prints a warning for that release. Publish its file:
 
-```sh
-npm login
-npm version 0.2.1-rc.0 --no-git-tag-version   # do not commit this
-npm publish --access public --tag next
-npm trust github pinshift --repo nnemirovsky/pinshift --file release.yml --allow-publish
-git restore package.json package-lock.json
-```
+  ```sh
+  npm publish https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz --access public
+  ```
+
+- **The trust, once, with the release after that.** npm drops a new trusted publisher that nothing was published through within two days, so set it when that release is due. If the `npm` job failed because the trust was missing, set it and run the job again:
+
+  ```sh
+  npm trust github pinshift --repo nnemirovsky/pinshift --file release.yml --allow-publish
+  ```
