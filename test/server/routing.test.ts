@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
-import type { AttachResponse, ListNotesResponse, MessageResponse, NoteResponse, SendRoundResponse } from '../../src/shared/api.ts';
+import type { AttachResponse, BootstrapResponse, ListNotesResponse, MessageResponse, NoteResponse, SendRoundResponse } from '../../src/shared/api.ts';
 import type { Deliverer, Delivery } from '../../src/shared/config.ts';
 import type { Round } from '../../src/shared/types.ts';
 import { startTestService } from '../../src/server/testing.ts';
@@ -258,3 +259,35 @@ test('attach gives a link that opens the page, and refuses pages that are not th
   const note = await s.api<NoteResponse>('GET', `/api/notes/${made.id}`, { token });
   assert.equal(note.status, 200);
 });
+
+test('a reviewer is offered only sessions that attached to this site and are still heard from', async () => {
+  const s = await start();
+  const none = await s.api<BootstrapResponse>('GET', `/api/overlay/bootstrap?site=${s.site.id}`, { token: s.reviewerToken });
+  assert.deepEqual(none.json.bindings, [], 'no app is listed before one of its sessions attaches');
+
+  assert.equal((await attach(s, 't3:old-thread')).status, 200);
+  assert.equal((await attach(s, 'codecast:live-session')).status, 200);
+  const both = await s.api<BootstrapResponse>('GET', `/api/overlay/bootstrap?site=${s.site.id}`, { token: s.reviewerToken });
+  assert.deepEqual(both.json.bindings.map((b) => b.session.provider).sort(), ['codecast', 't3']);
+
+  // The T3 thread goes quiet for three weeks.
+  const db = new DatabaseSync(join(s.dataDir, 'pinshift.db'));
+  db.prepare("update bindings set last_seen_at = ? where provider = 't3'").run(new Date(Date.now() - 21 * 24 * 3600 * 1000).toISOString());
+  db.close();
+  const one = await s.api<BootstrapResponse>('GET', `/api/overlay/bootstrap?site=${s.site.id}`, { token: s.reviewerToken });
+  assert.deepEqual(one.json.bindings.map((b) => b.session.id), ['live-session']);
+
+  // Once the other one is quiet too, a round waits in the inbox and wakes nobody.
+  const db2 = new DatabaseSync(join(s.dataDir, 'pinshift.db'));
+  db2.prepare('update bindings set last_seen_at = ?').run(new Date(Date.now() - 21 * 24 * 3600 * 1000).toISOString());
+  db2.close();
+  const sent = await sendRound(s, 1);
+  assert.equal(sent.round?.target, null);
+  assert.equal(sent.round?.routed_by, 'none');
+
+  // Any call from the session brings it back.
+  assert.equal((await s.api('GET', `/api/notes?site=${s.site.id}`, { token: s.agentToken, headers: { 'x-pinshift-session': 't3:old-thread' } })).status, 200);
+  const back = await s.api<BootstrapResponse>('GET', `/api/overlay/bootstrap?site=${s.site.id}`, { token: s.reviewerToken });
+  assert.deepEqual(back.json.bindings.map((b) => b.session.id), ['old-thread']);
+});
+
