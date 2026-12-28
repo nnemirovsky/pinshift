@@ -207,10 +207,10 @@ Version 0.2. What has been run:
 - The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a live site behind a sign-in, a phone, and a page with a strict CSP (`npm run test:e2e`).
 - The service, gateway, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`), on Node 22.18 and Node 24.
 - A codecast session woken by a real round.
-- The setup prompt above, once: a new Claude Code session without the plugin, in a two-page static site on localhost, on a machine that had the command already. It read the guide, started a service, registered the site, added the overlay to both pages and attached itself. The overlay then loaded through its review link in Chromium and WebKit.
+- The setup line above, twice, each time with a new Claude Code session that had no pinshift plugin, in a two-page static site on localhost. The second time the machine had no `pinshift` command: the agent fetched the guide, installed the command from the release, started a service, registered the site, put the overlay on its pages, attached itself and handed over a review link. Once it used the tag, and the overlay then loaded through the link in Chromium and WebKit. Once it used the proxy, and the proxied page carried the tag.
 - The one-step plugin install, with Claude Code 2.1.355.
 
-What has not been run yet: the setup prompt on a machine without the command, for a site on the web, or with an agent other than Claude Code, a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
+What has not been run yet: the setup line for a site on the web or with an agent other than Claude Code, a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
 
 ## Development
 
