@@ -227,7 +227,7 @@ test('a site on review links takes nothing from a gateway, and switching to a si
 
   const { review_link } = (await s.api<{ review_link: string }>('POST', '/api/links', { token: s.adminToken, body: { site: 'bank', url: 'https://bank.example.com/' } })).json;
   const opened = await fetch(review_link, { redirect: 'manual' });
-  const page = /#pinshift=(ps_r_\w+)/.exec(opened.headers.get('location') ?? '')?.[1];
+  const page = /#pinshift=(ps_r_[\w-]+)/.exec(opened.headers.get('location') ?? '')?.[1];
   assert.ok(page);
   const asPage = async () => (await s.api('GET', '/api/overlay/bootstrap', { token: page, headers: { origin: 'https://bank.example.com' } })).status;
   assert.equal(await asPage(), 200);

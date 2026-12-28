@@ -26,7 +26,7 @@ npm run test:e2e              # the overlay in WebKit and Chromium
 claude plugin validate .      # the plugin manifest and skills
 ```
 
-The browser tests need the engines once: `npx playwright-core install --with-deps webkit chromium`.
+The browser tests need the engines once: `npx playwright-core install --with-deps webkit chromium`. CI takes them from Playwright's container image instead, the one for the `playwright-core` version in the lockfile. A test that runs longer than a minute fails with its name.
 
 CI runs all four on every PR, as the jobs `test`, `browsers` and `plugin`.
 
