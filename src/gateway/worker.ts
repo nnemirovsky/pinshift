@@ -21,7 +21,7 @@ interface Env {
 }
 
 interface Rewriter {
-  on(selector: string, handlers: { element(element: { append(html: string, options: { html: boolean }): void }): void }): Rewriter;
+  onDocument(handlers: { end(end: { append(html: string, options: { html: boolean }): void }): void }): Rewriter;
   transform(response: Response): Response;
 }
 declare const HTMLRewriter: new () => Rewriter;
@@ -40,7 +40,10 @@ function gatewayOf(env: Env): Gateway | null {
 
 /** The page's own script policy may only let scripts with its nonce run. */
 function withNonce(tag: string, policy: string | null): string {
-  const nonce = /'nonce-([A-Za-z0-9+/_=-]+)'/.exec(policy ?? '')?.[1];
+  const rules = (policy ?? '').split(/[;,]/).map((rule) => rule.trim());
+  // The first of these that the policy has is the one that decides about a script tag.
+  const rule = ['script-src-elem', 'script-src', 'default-src'].map((name) => rules.find((r) => r.toLowerCase().startsWith(`${name} `))).find(Boolean);
+  const nonce = /'nonce-([A-Za-z0-9+/_=-]+)'/.exec(rule ?? '')?.[1];
   return nonce ? tag.replace('<script ', `<script nonce="${nonce}" `) : tag;
 }
 
@@ -59,7 +62,8 @@ async function through(request: Request, gateway: Gateway | null): Promise<Respo
   page.headers.set('cache-control', 'private, no-store');
   page.headers.delete('etag');
   page.headers.delete('last-modified');
-  return new HTMLRewriter().on('body', { element: (body) => body.append(withNonce(tag, answer.headers.get('content-security-policy')), { html: true }) }).transform(page);
+  // At the end of the document, not of `<body>`: a page may leave that tag out. Browsers put the script into the body.
+  return new HTMLRewriter().onDocument({ end: (end) => end.append(withNonce(tag, answer.headers.get('content-security-policy')), { html: true }) }).transform(page);
 }
 
 export default {

@@ -507,6 +507,17 @@ export class Store {
     return true;
   }
 
+  tokenWorks(id: string): boolean {
+    return this.one('select id from tokens where id = ? and revoked_at is null and (expires_at is null or expires_at > ?)', id, now()) !== undefined;
+  }
+
+  /** Ends everything review links opened on a site: the links, what browsers remember of them, and their page tokens. */
+  endLinks(siteId: string): void {
+    this.run('delete from links where site_id = ?', siteId);
+    this.run('delete from grants where site_id = ?', siteId);
+    this.run('update tokens set revoked_at = ? where site_id = ? and reviewer_session_id is not null and revoked_at is null', now(), siteId);
+  }
+
   /** Removes page tokens that expired more than a day ago. */
   sweepTokens(): void {
     this.run('delete from tokens where expires_at is not null and expires_at < ?', new Date(Date.now() - 86_400_000).toISOString());

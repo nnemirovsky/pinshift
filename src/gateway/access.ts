@@ -27,6 +27,10 @@ const HEADER = 'cf-access-jwt-assertion';
 const KEYS_MS = 3600_000;
 /** A token signed with a key nobody knows yet makes us look again, but not on every request. */
 const RETRY_MS = 60_000;
+/** While Access does not hand out its keys, the ones we have stay good for this long. */
+const STALE_MS = 24 * 3600_000;
+/** A page of a reviewer waits for the keys, so not for long. */
+const TIMEOUT_MS = 3000;
 const SKEW_S = 30;
 
 function bytes(text: string): Uint8Array<ArrayBuffer> {
@@ -56,9 +60,10 @@ function tokensOf(request: Request): string[] {
 
 export function accessLogin(options: AccessOptions): (request: Request) => Promise<Reviewer | null> {
   const issuer = `https://${options.team}.cloudflareaccess.com`;
-  const load = options.fetch ?? ((url: string) => fetch(url));
+  const load = options.fetch ?? ((url: string) => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) }));
   if (!/^[a-z0-9-]+$/i.test(options.team) || !options.aud) throw new Error('Cloudflare Access needs the team name and the audience tag of the application.');
   let keys: { at: number; list: Key[] } | null = null;
+  let failedAt = -Infinity;
 
   const fetchKeys = async (): Promise<Key[]> => {
     const answer = await load(`${issuer}/cdn-cgi/access/certs`);
@@ -78,7 +83,15 @@ export function accessLogin(options: AccessOptions): (request: Request) => Promi
     const known = keys?.list.find((k) => k.kid === kid);
     if (known && age < KEYS_MS) return known.key;
     if (keys && !known && age < RETRY_MS) return null;
-    return (await fetchKeys()).find((k) => k.kid === kid)?.key ?? null;
+    const stale = known && age < STALE_MS ? known.key : null;
+    if (stale && Date.now() - failedAt < RETRY_MS) return stale;
+    try {
+      return (await fetchKeys()).find((k) => k.kid === kid)?.key ?? null;
+    } catch (error) {
+      failedAt = Date.now();
+      if (stale) return stale;
+      throw error;
+    }
   };
 
   const check = async (token: string): Promise<Reviewer | null> => {

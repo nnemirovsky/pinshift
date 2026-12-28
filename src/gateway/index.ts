@@ -18,7 +18,7 @@ export interface Reviewer {
 }
 
 export interface GatewayOptions {
-  /** A gateway token: `pinshift token create --kind gateway --name <site>`. A secret, server side only. */
+  /** A gateway token: `pinshift token create --kind gateway --name <site> --site <site>`. A secret, server side only. */
   token: string;
   /** The pinshift site (id or name) a host name belongs to, null when it is not reviewed. A plain string serves every host. */
   site: string | ((host: string) => string | null);
@@ -56,7 +56,7 @@ function refuse(status: number, code: string, message: string): Response {
 function pageOf(url: URL): string {
   try {
     const page = new URL(url.searchParams.get('to') ?? '/', url.origin);
-    if (page.origin === url.origin && page.pathname !== GATEWAY_PATH && !page.pathname.startsWith(`${GATEWAY_PATH}/`)) {
+    if (page.protocol === url.protocol && page.host === url.host && page.pathname !== GATEWAY_PATH && !page.pathname.startsWith(`${GATEWAY_PATH}/`)) {
       const rest = page.hash.slice(1);
       return `${page.origin}${page.pathname}${page.search}#${rest ? `${rest}&` : ''}pinshift=show`;
     }
@@ -68,7 +68,8 @@ function pageOf(url: URL): string {
 
 export function createGateway(options: GatewayOptions): Gateway {
   const { service } = options;
-  const send = typeof service === 'string' ? (path: string, init: RequestInit) => fetch(service.replace(/\/+$/, '') + path, init) : service;
+  const base = typeof service === 'string' && service.endsWith('/') ? service.slice(0, -1) : service;
+  const send = typeof base === 'string' ? (path: string, init: RequestInit) => fetch(base + path, init) : base;
   const siteOf = (host: string): string | null => (typeof options.site === 'string' ? options.site : options.site(host));
 
   const forward = async (request: Request, url: URL, path: string, site: string, reviewer: Reviewer): Promise<Response> => {
@@ -93,7 +94,9 @@ export function createGateway(options: GatewayOptions): Gateway {
     } catch {
       return refuse(502, 'internal', 'pinshift is not reachable from this site right now. Try again in a moment.');
     }
-    const down = new Headers({ 'cache-control': path.startsWith('/files/') ? 'private, max-age=31536000, immutable' : path === '/pinshift.js' ? 'private, no-cache' : 'no-store', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' });
+    // A picture never changes, but a failed answer for one must not be kept.
+    const keep = path.startsWith('/files/') && answer.status === 200 ? 'private, max-age=31536000, immutable' : path === '/pinshift.js' ? 'private, no-cache' : 'no-store';
+    const down = new Headers({ 'cache-control': keep, 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' });
     for (const name of PASS_DOWN) {
       const value = answer.headers.get(name);
       if (value) down.set(name, value);
@@ -137,7 +140,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       // For a site that asks from its own code: the tag to put on this visitor's page, or nothing.
       if (path === '/page') return who ? new Response(tagOf(who.site), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }) : new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
       if (!who) return path === '/' ? plain(403, 'You are not signed in as a reviewer of this site.') : refuse(401, 'unauthorized', 'Your sign-in on this site ended. Sign in again.');
-      if (path === '/') return read ? new Response(null, { status: 302, headers: { location: pageOf(url), 'cache-control': 'no-store' } }) : plain(405, 'Open this address in a browser.');
+      // The browser may hold copies of the pages from before the sign-in, without the overlay: they are dropped here.
+      if (path === '/') return read ? new Response(null, { status: 302, headers: { location: pageOf(url), 'cache-control': 'no-store', 'clear-site-data': '"cache"' } }) : plain(405, 'Open this address in a browser.');
 
       // Only the site's own pages may change anything. A browser names the calling page on every such request.
       if (!read && request.headers.get('origin') !== url.origin) return refuse(403, 'forbidden', 'This call did not come from a page of this site.');

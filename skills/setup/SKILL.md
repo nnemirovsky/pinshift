@@ -36,7 +36,7 @@ pinshift site add <name> --origin <origin> [--origin <origin>]... --repo <path t
 - One site per product, with every origin it is reviewed on: `https://example.com`, `https://staging.example.com`, `http://localhost:3000`. Preview deployments take one leading wildcard: `https://*.example.pages.dev`.
 - `--repo` lets the service tell a reviewer whether the page they look at already contains a fix.
 - `--mode production` for a site real users are on: the overlay says "Live site" and takes no screenshots by itself.
-- `--access` is `login` by default, and `link` when every origin is on this machine.
+- `--access` is `login` by default, and `link` when every origin is on this machine. A `login` site that also lists a localhost origin is reviewed by link there: `pinshift link <site> --url http://localhost:3000/` and the tag from step 3.
 
 `pinshift site ls` shows the site id.
 

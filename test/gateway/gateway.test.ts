@@ -23,7 +23,7 @@ const make = (over: Partial<Parameters<typeof createGateway>[0]> = {}): Gateway 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pinshift-gateway-'));
   writeFileSync(join(dir, 'pinshift.js'), '/* overlay */');
-  s = await startTestService({ origins: [SITE], mode: 'production', overlayPath: join(dir, 'pinshift.js') });
+  s = await startTestService({ origins: [SITE], mode: 'production', access: 'login', overlayPath: join(dir, 'pinshift.js') });
   key = (await s.api<CreateTokenResponse>('POST', '/api/tokens', { token: s.adminToken, body: { kind: 'gateway', name: 'shop' } })).json.secret;
   assert.match(key, /^ps_g_/);
   gateway = make();
@@ -85,9 +85,10 @@ test('a signed-in reviewer gets the tag and the script', async () => {
 test('opening the address leads back to a page of the same site only', async () => {
   const to = async (query: string) => (await call(`/_pinshift/${query}`)).headers.get('location');
   assert.equal(await to(''), `${SITE}/#pinshift=show`);
+  assert.equal((await call('/_pinshift/')).headers.get('clear-site-data'), '"cache"', 'copies without the overlay are dropped');
   assert.equal(await to('?to=%2Fpricing%3Fa%3D1%23plans'), `${SITE}/pricing?a=1#plans&pinshift=show`);
   assert.equal(await to(`?to=${encodeURIComponent(`${SITE}/cart`)}`), `${SITE}/cart#pinshift=show`);
-  for (const bad of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/_pinshift/', '/_pinshift']) assert.equal(await to(`?to=${encodeURIComponent(bad)}`), `${SITE}/#pinshift=show`, bad);
+  for (const bad of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', `blob:${SITE}/x`, '/_pinshift/', '/_pinshift']) assert.equal(await to(`?to=${encodeURIComponent(bad)}`), `${SITE}/#pinshift=show`, bad);
 });
 
 test('a round goes straight to the session, also on a production site', async () => {
@@ -104,10 +105,15 @@ test('a round goes straight to the session, also on a production site', async ()
   const shot = await call(`/_pinshift/api/notes/${note.id}/screenshots?role=element&w=10&h=10`, { method: 'POST', body: PNG, headers: { 'content-type': 'image/png' } });
   assert.equal(shot.status, 201);
   const url = ((await shot.json()) as NoteResponse).note.attachments[0]!.url;
-  assert.match(url, new RegExp(`^${SITE}/_pinshift/files/[0-9a-f]{32}$`));
+  assert.ok(url.startsWith(`${SITE}/_pinshift/files/`));
+  assert.match(new URL(url).pathname, /^\/_pinshift\/files\/[0-9a-f]{32}$/);
   const file = await call(new URL(url).pathname);
   assert.equal(file.status, 200);
   assert.equal(file.headers.get('content-type'), 'image/png');
+  assert.match(file.headers.get('cache-control') ?? '', /immutable/);
+  const gone = await call(`/_pinshift/files/${'0'.repeat(32)}`);
+  assert.equal(gone.status, 404);
+  assert.equal(gone.headers.get('cache-control'), 'no-store', 'a failure is not kept');
   assert.match(file.headers.get('content-security-policy') ?? '', /sandbox/);
 
   const sent = (await (await call('/_pinshift/api/rounds', { method: 'POST', body: { site: s.site.id, note_ids: [note.id] } })).json()) as SendRoundResponse;
@@ -202,4 +208,48 @@ test('a site with a sign-in hands out its own address, not a secret', async () =
   assert.equal(attached.review_link, 'https://blog.example.com/_pinshift/?to=%2Fa%3Fb%3D1');
   const local = (await s.api<SiteResponse>('POST', '/api/sites', { token: s.adminToken, body: { name: 'dev', origins: ['http://localhost:5173', 'http://127.0.0.1:5173'] } })).json;
   assert.equal(local.site.access, 'link', 'a site on this machine has no sign-in to stand behind');
+});
+
+test('a site that also runs on this machine signs in on the web and goes by link here', async () => {
+  const made = (await s.api<SiteResponse>('POST', '/api/sites', { token: s.adminToken, body: { name: 'mixed', origins: ['http://localhost:3000', 'https://mixed.example.com'] } })).json;
+  assert.equal(made.site.access, 'login');
+  assert.ok(made.script_tag.includes(`src="${s.url}/pinshift.js"`), 'the only tag it needs is the local one');
+  const link = async (url?: string) => (await s.api<{ review_link: string }>('POST', '/api/links', { token: s.adminToken, body: { site: 'mixed', ...(url ? { url } : {}) } })).json.review_link;
+  assert.equal(await link(), 'https://mixed.example.com/_pinshift/');
+  assert.ok((await link('http://localhost:3000/a')).startsWith(`${s.url}/r/`));
+});
+
+test('a site on review links takes nothing from a gateway, and switching to a sign-in ends its links', async () => {
+  await s.api('POST', '/api/sites', { token: s.adminToken, body: { name: 'bank', origins: ['https://bank.example.com'], mode: 'production', access: 'link' } });
+  const named = vouch({ 'x-pinshift-site': 'bank', 'x-pinshift-origin': 'https://bank.example.com' });
+  const viaGateway = async () => (await s.api('GET', '/api/overlay/bootstrap', { token: key, headers: named })).status;
+  assert.equal(await viaGateway(), 403);
+
+  const { review_link } = (await s.api<{ review_link: string }>('POST', '/api/links', { token: s.adminToken, body: { site: 'bank', url: 'https://bank.example.com/' } })).json;
+  const opened = await fetch(review_link, { redirect: 'manual' });
+  const page = /#pinshift=(ps_r_\w+)/.exec(opened.headers.get('location') ?? '')?.[1];
+  assert.ok(page);
+  const asPage = async () => (await s.api('GET', '/api/overlay/bootstrap', { token: page, headers: { origin: 'https://bank.example.com' } })).status;
+  assert.equal(await asPage(), 200);
+
+  await s.api('PATCH', '/api/sites/bank', { token: s.adminToken, body: { access: 'login' } });
+  assert.equal(await viaGateway(), 200);
+  assert.equal(await asPage(), 401);
+  assert.notEqual((await fetch(review_link, { redirect: 'manual' })).status, 302);
+});
+
+test('revoking the token of a gateway also ends the streams that are open', async () => {
+  const made = (await s.api<CreateTokenResponse>('POST', '/api/tokens', { token: s.adminToken, body: { kind: 'gateway', name: 'short', site: s.site.id } })).json;
+  const own = make({ token: made.secret });
+  const reader = (await call('/_pinshift/api/events', { via: own })).body!.getReader();
+  await reader.read();
+  await s.api('DELETE', `/api/tokens/${made.token.id}`, { token: s.adminToken });
+  await call('/_pinshift/api/notes', { method: 'POST', body: noteInput() });
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    rest += new TextDecoder().decode(value);
+  }
+  assert.ok(!rest.includes('note.created'), rest);
 });

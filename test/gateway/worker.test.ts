@@ -23,22 +23,22 @@ beforeEach(async () => {
   cookie = `CF_Authorization=${text}.${Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(text))).toString('base64url')}`;
   const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k' };
   asked = [];
-  page = () => new Response('<html><body>hi</body></html>', { headers: { 'content-type': 'text/html', etag: '"1"', 'cache-control': 'public, max-age=60', 'content-security-policy': "script-src 'nonce-abc123='" } });
+  page = () => new Response('<html><body>hi</body></html>', { headers: { 'content-type': 'text/html', etag: '"1"', 'cache-control': 'public, max-age=60', 'content-security-policy': "style-src 'nonce-other'; script-src 'self' 'nonce-abc123='" } });
   globalThis.fetch = (async (input: Request | string) => {
     if (typeof input === 'string') return Response.json({ keys: [jwk] });
     asked.push(input);
     return page();
   }) as typeof fetch;
-  // A stand-in for the Workers runtime: what it appends to the body is put before the closing tag.
+  // A stand-in for the Workers runtime: what is appended goes to the end of the document.
   (globalThis as Record<string, unknown>).HTMLRewriter = class {
     added = '';
-    on(_selector: string, h: { element(e: { append(html: string): void }): void }) {
-      h.element({ append: (html) => void (this.added += html) });
+    onDocument(h: { end(e: { append(html: string): void }): void }) {
+      h.end({ append: (html) => void (this.added += html) });
       return this;
     }
     transform(res: Response): Response {
       const added = this.added;
-      return new Response(res.body!.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream<string, string>({ transform: (t, c) => c.enqueue(t.replace('</body>', `${added}</body>`)) })).pipeThrough(new TextEncoderStream()), res);
+      return new Response(res.body!.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream<string, string>({ flush: (c) => c.enqueue(added) })).pipeThrough(new TextEncoderStream()), res);
     }
   };
 });
@@ -59,7 +59,7 @@ test('a visitor gets the page exactly as the site made it', async () => {
 
 test('a reviewer gets the tag, with the nonce of the page, in a copy nobody else can be given', async () => {
   const answer = await get({ cookie, 'if-none-match': '"1"' });
-  assert.equal(await answer.text(), '<html><body>hi<script nonce="abc123=" src="/_pinshift/pinshift.js" data-site="s_1" async></script></body></html>');
+  assert.equal(await answer.text(), '<html><body>hi</body></html><script nonce="abc123=" src="/_pinshift/pinshift.js" data-site="s_1" async></script>');
   assert.equal(answer.headers.get('cache-control'), 'private, no-store');
   assert.equal(answer.headers.get('etag'), null);
   assert.equal(asked.at(-1)!.headers.get('if-none-match'), null);

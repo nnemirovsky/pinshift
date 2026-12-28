@@ -41,18 +41,22 @@ Note the application's audience tag (AUD) and the team name.
 **4. The gateway Worker.**
 
 ```sh
-pinshift token create --kind gateway --name example            # shown once
+pinshift token create --kind gateway --name example --site <site>   # shown once
 pinshift gateway init ./pinshift-gateway --host example.com=<site> --team <team> --aud <AUD> --vpc-service <id> --front
 cd pinshift-gateway
 npx wrangler deploy
 npx wrangler secret put PINSHIFT_TOKEN
 ```
 
+`--site` ties the token to that one site. Leave it out only for one Worker that serves several sites: the token then works for every site whose access is `login`. It never works for a site on review links.
+
 After an update of pinshift, run `gateway init` again and deploy: `worker.js` is replaced, your `wrangler.jsonc` is kept.
 
 ## Two ways to attach the Worker
 
-**In front (`--front`).** The Worker sits on the route `example.com/*` and passes every request through to the site, whatever serves it: Pages, another Worker on a custom domain, or an origin behind Cloudflare. It adds the tag to HTML pages of signed-in reviewers. The site does not change. If the Worker fails, Cloudflare passes the request to the site. Every request to the host counts as a Worker request, so on a busy site limit the routes to what is reviewed.
+**In front (`--front`).** The Worker sits on the route `example.com/*` and passes every request through to the site, whatever serves it: Pages, another Worker on a custom domain, or an origin behind Cloudflare. It adds the tag to HTML pages of signed-in reviewers. The site does not change. If the Worker throws, Cloudflare passes the request to the site.
+
+Every request to the host counts as a Worker request. **On the Workers Free plan, set the route to fail open** (dashboard, the zone, Workers Routes, edit the route). After 100,000 requests in a day a route that fails closed answers every visitor with an error page until midnight UTC. With fail open they get the site without the Worker. On a busy site use the paid plan, or limit the routes to what is reviewed.
 
 **Behind the site's own Worker.** For a site that has one already. Leave `--front` out: the gateway then has no address of its own. Add a service binding to the site's Worker:
 
@@ -75,7 +79,7 @@ if (cookie.includes('CF_Authorization=') && (response.headers.get('content-type'
     const answer = await env.PINSHIFT.fetch(new URL('/_pinshift/page', url), { headers: { cookie } });
     if (answer.status === 200) {
       const tag = await answer.text();
-      response = new HTMLRewriter().on('body', { element: (el) => el.append(tag, { html: true }) }).transform(new Response(response.body, response));
+      response = new HTMLRewriter().onDocument({ end: (end) => end.append(tag, { html: true }) }).transform(new Response(response.body, response));
       response.headers.set('cache-control', 'private, no-store');
       response.headers.delete('etag');
     }
@@ -83,10 +87,11 @@ if (cookie.includes('CF_Authorization=') && (response.headers.get('content-type'
 }
 ```
 
-Three things to get right:
+Four things to get right:
 
 - The Worker has to run for pages. With static assets, set `run_worker_first` for them, or the pages never pass through it.
 - A reviewer's copy of a page must never be cached for others, and a reviewer's browser must not get a 304 for the copy without the tag. Drop `If-None-Match` and `If-Modified-Since` before asking for the page when the cookie is there.
+- A Worker that runs for pages counts them as requests. On the Workers Free plan the pages stop with an error after 100,000 requests in a day, and a Worker on a custom domain has no fail-open switch. Leave static files out of `run_worker_first`, and use the paid plan for a busy site.
 - Strip `CF_Authorization` before a request goes on to an application server that has no use for it.
 
 ## Without Cloudflare
@@ -97,7 +102,7 @@ Three things to get right:
 import { createGateway } from 'pinshift/gateway';
 
 export const gateway = createGateway({
-  token: process.env.PINSHIFT_TOKEN!,               // pinshift token create --kind gateway
+  token: process.env.PINSHIFT_TOKEN!,               // pinshift token create --kind gateway --site shop
   service: 'http://127.0.0.1:7467',                 // or a private address this server reaches
   site: 'shop',
   login: async (request) => {
@@ -129,6 +134,7 @@ The script, the calls and the pictures all come from the site's own origin, so `
 |---|---|
 | Signed in, but no handle on other pages | The cookie path attribute is on, or the page was served from a cache without the Worker |
 | `You are not signed in as a reviewer of this site` | The AUD or team name does not match, or Access does not cover the path |
+| `... is reviewed by link, not through a gateway` | `pinshift site set <site> --access login`. It also ends the review links handed out before. |
 | `pinshift is not reachable from this site` | The tunnel or the service is down |
 | `pinshift does not accept the key of this site` | The gateway token was revoked or pasted wrong |
 | `... is not one of the origins of the site` | `pinshift site set <site> --add-origin https://example.com` |
@@ -138,4 +144,4 @@ The script, the calls and the pictures all come from the site's own origin, so `
 - Nobody without the sign-in can load the overlay, read a note or send one. The gateway checks the signature, audience, issuer and expiry of the login itself, and does not rely on Access standing in front of it.
 - Calls that change something are taken only from pages of the same origin. Another site cannot make a reviewer's browser send a note.
 - **A hostile script on the reviewed page can act as the reviewer** while a signed-in reviewer has that page open: it runs on the same origin and the browser sends the login along. It could send notes to the agent. The agent treats note text as untrusted data, which is the second line. If that is not enough for a site, use review links with `--mode production`, where every round is confirmed on a page such a script cannot reach: `production.md`.
-- Removing someone from the Access policy ends their next sign-in, not a login that already exists. Revoke their session in Zero Trust to end it now. `pinshift token revoke` on the gateway token cuts the whole site off at once.
+- Removing someone from the Access policy ends their next sign-in, not a login that already exists. Revoke their session in Zero Trust to end it now. The overlay's open connection is closed and checked again every five minutes. `pinshift token revoke` on the gateway token cuts the whole site off at once.

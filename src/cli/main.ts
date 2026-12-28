@@ -290,7 +290,7 @@ const COMMANDS: Record<string, Command> = {
         ...(str(ctx.values, 'mode') ? { mode: str(ctx.values, 'mode') } : {}),
         ...(str(ctx.values, 'capture') ? { capture: str(ctx.values, 'capture') } : {}),
       });
-      const next = result.site.access === 'login' ? `Signed-in reviewers get the overlay through a gateway on the site. For a site behind Cloudflare: \`pinshift gateway init --help\`. The tag it puts on their pages:\n${result.script_tag}` : `Put this tag on its pages:\n${result.script_tag}`;
+      const next = result.site.access === 'login' ? `Signed-in reviewers get the overlay through a gateway on the site. For a site behind Cloudflare: \`pinshift gateway init --help\`.${result.script_tag.includes('src="/') ? '' : ` On this machine it is reviewed by link and needs this tag, in development only:\n${result.script_tag}`}` : `Put this tag on its pages:\n${result.script_tag}`;
       show(ctx, result, `Added the site ${result.site.name} (${result.site.id}, ${result.site.mode}, access ${result.site.access}).\n${next}`);
     },
   },

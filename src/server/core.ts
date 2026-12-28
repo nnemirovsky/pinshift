@@ -170,7 +170,9 @@ export class Core {
   }
 
   scriptTag(site: Site): string {
-    return `<script src="${site.access === 'login' ? GATEWAY_PATH : this.publicUrl}/pinshift.js" data-site="${site.id}" async></script>`;
+    // A site with a sign-in needs a tag of its own only where it runs on this machine: there it is reviewed by link.
+    const local = site.origins.find(isLoopback);
+    return `<script src="${signsIn(site, local ?? null) ? GATEWAY_PATH : this.publicUrl}/pinshift.js" data-site="${site.id}" async></script>`;
   }
 
   /** The token behind a bearer value. Throws 401 with a sentence for a missing, unknown or expired one. */
@@ -193,6 +195,8 @@ export class Core {
     if (!site.origins.some((o) => originMatches(o, origin))) {
       throw forbidden(`${origin} is not one of the origins of the site "${site.name}". Add it with \`pinshift site set ${site.name} --add-origin ${origin}\`.`);
     }
+    // A site on review links may rely on their confirmation page, which a gateway does without.
+    if (site.access !== 'login') throw forbidden(`The site "${site.name}" is reviewed by link, not through a gateway. Change that with \`pinshift site set ${site.name} --access login\`.`);
     let name = '';
     try {
       name = decodeURIComponent(headers.reviewer ?? '').trim().slice(0, 120);
@@ -899,10 +903,11 @@ export class Core {
   }
 
   private reviewLink(site: Site, reviewer: string, bindingId: string | null, url: string | null): string {
-    if (site.access === 'login') {
+    const page = url ? new URL(url) : null;
+    const fixed = site.origins.filter((o) => !o.includes('*'));
+    const origin = page?.origin ?? fixed.find((o) => signsIn(site, o)) ?? fixed[0] ?? null;
+    if (signsIn(site, origin)) {
       // Not a secret: whoever opens it has to sign in. Which session the notes go to follows from the attachment.
-      const page = url ? new URL(url) : null;
-      const origin = page?.origin ?? site.origins.find((o) => !o.includes('*'));
       if (!origin) throw badRequest(`The site "${site.name}" has no fixed address. Give \`url\`, the page to review.`);
       return `${origin}${GATEWAY_PATH}/${page ? `?to=${encodeURIComponent(page.pathname + page.search + page.hash)}` : ''}`;
     }
@@ -1035,6 +1040,8 @@ export class Core {
     // Turning a site into production also turns its screenshots off, unless the same call says otherwise.
     else if (mode === 'production' && current.mode !== 'production') patch.capture = 'off';
     const site = this.store.updateSite(current.id, patch) as Site;
+    // From here on a sign-in decides who gets in, so the links handed out before stop working.
+    if (site.access === 'login' && current.access !== 'login') this.store.endLinks(site.id);
     return { site, script_tag: this.scriptTag(site) };
   }
 
@@ -1286,6 +1293,11 @@ function safeOrigin(url: string): string | null {
 /** An origin only this machine can open. */
 function isLoopback(origin: string): boolean {
   return /^https?:\/\/(localhost|[^/]+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(origin);
+}
+
+/** Whether a reviewer gets in on this origin by signing in. A copy on this machine next to a site on the web goes by link. */
+function signsIn(site: Site, origin: string | null): boolean {
+  return site.access === 'login' && (!origin || !isLoopback(origin) || site.origins.every(isLoopback));
 }
 
 export { ApiFailure };

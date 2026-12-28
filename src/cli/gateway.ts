@@ -25,6 +25,8 @@ export interface GatewayResult {
   /** False when a wrangler.jsonc was there already and was kept. */
   config_written: boolean;
   hosts: string[];
+  /** The pinshift sites behind those hosts. */
+  sites: string[];
   needs_vpc_service: boolean;
   front: boolean;
 }
@@ -66,7 +68,7 @@ export function initGateway(input: GatewayInput): GatewayResult {
     };
     writeFileSync(paths.config, `${JSON.stringify(config, null, 2)}\n`);
   }
-  return { dir: input.dir, ...paths, config_written: !keep, hosts: Object.keys(sites), needs_vpc_service: !keep && !input.vpcService, front: input.front };
+  return { dir: input.dir, ...paths, config_written: !keep, hosts: Object.keys(sites), sites: [...new Set(Object.values(sites))], needs_vpc_service: !keep && !input.vpcService, front: input.front };
 }
 
 export function describeGateway(result: GatewayResult): string {
@@ -76,12 +78,12 @@ export function describeGateway(result: GatewayResult): string {
     '',
     'Then, in that directory:',
     ...(result.needs_vpc_service ? [`  put the id of your Workers VPC service in wrangler.jsonc, in place of ${PLACEHOLDER}`] : []),
-    '  pinshift token create --kind gateway --name <site>   (on the machine of the service)',
+    `  pinshift token create --kind gateway --name <name>${result.sites.length === 1 ? ` --site ${result.sites[0]}` : ''}   (on the machine of the service)`,
     '  npx wrangler deploy',
-    '  npx wrangler secret put PINSHIFT_TOKEN               (paste the gateway token)',
+    '  npx wrangler secret put PINSHIFT_TOKEN   (paste the gateway token)',
     '',
     `The Access application has to cover ${result.hosts.map((host) => `${host}${GATEWAY_PATH}`).join(' and ')} and nothing else, with its cookie path setting off.`,
-    result.front ? 'The Worker is on a route in front of the site, so the site itself stays as it is.' : "The site's own Worker sends /_pinshift requests to it through a service binding and asks it for the tag. See the setup skill, references/gateway.md.",
+    result.front ? 'The Worker is on a route in front of the site, so the site itself stays as it is. On the Workers Free plan set that route to fail open (dashboard, Workers Routes), or the site stops with an error page after 100,000 requests in a day.' : "The site's own Worker sends /_pinshift requests to it through a service binding and asks it for the tag. See the setup skill, references/gateway.md.",
     `Open https://${result.hosts[0]}${GATEWAY_PATH}/ once and sign in. The handle is then on every page, in that browser only.`,
   ].join('\n');
 }

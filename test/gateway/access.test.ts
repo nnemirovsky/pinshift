@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { before, test } from 'node:test';
+import { before, mock, test } from 'node:test';
 
 import { accessLogin } from '../../src/gateway/index.ts';
 
@@ -97,4 +97,34 @@ test('a login that cannot be checked is an error, not a yes', async () => {
   await assert.rejects(login(withCookie(`CF_Authorization=${await sign()}`)));
   assert.throws(() => accessLogin({ team: 'acme.example.com/', aud: AUD }));
   assert.throws(() => accessLogin({ team: TEAM, aud: '' }));
+});
+
+test('known keys stay good while Access does not answer, for a day at most', async () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    let up = true;
+    let asked = 0;
+    const login = accessLogin({
+      team: TEAM,
+      aud: AUD,
+      fetch: async () => {
+        asked++;
+        if (!up) throw new Error('timed out');
+        return Response.json({ keys: [ours.jwk] });
+      },
+    });
+    const request = withCookie(`CF_Authorization=${await sign({ exp: Date.now() / 1000 + 90 * 3600 })}`);
+    assert.ok(await login(request));
+    up = false;
+    mock.timers.tick(2 * 3600_000);
+    assert.ok(await login(request));
+    assert.ok(await login(request));
+    assert.equal(asked, 2, 'the failed refresh is not repeated on every page');
+    mock.timers.tick(23 * 3600_000);
+    await assert.rejects(login(request));
+    up = true;
+    assert.ok(await login(request));
+  } finally {
+    mock.timers.reset();
+  }
 });

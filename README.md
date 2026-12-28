@@ -100,12 +100,12 @@ For a site behind Cloudflare it takes four things, all described in [skills/setu
 
 ```sh
 pinshift site add shop --origin https://example.com --mode production --repo .
-pinshift token create --kind gateway --name shop
+pinshift token create --kind gateway --name shop --site shop
 pinshift gateway init ./pinshift-gateway --host example.com=shop --team <team> --aud <AUD> --vpc-service <id> --front
 cd pinshift-gateway && npx wrangler deploy && npx wrangler secret put PINSHIFT_TOKEN
 ```
 
-With `--front` the Worker stands in front of the site and the site does not change. Without it, the site's own Worker calls the gateway through a service binding.
+With `--front` the Worker stands in front of the site and the site does not change. On the Workers Free plan set its route to fail open, as the guide says. Without it, the site's own Worker calls the gateway through a service binding.
 
 Not on Cloudflare, or the site has its own login? `import { createGateway } from 'pinshift/gateway'` is the same thing as one function on the standard `Request` and `Response`, with your own check of who is signed in.
 

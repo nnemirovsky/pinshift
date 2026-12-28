@@ -54,7 +54,7 @@ async function rig() {
   });
   await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
   siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
-  const service = await startTestService({ origins: [siteUrl], mode: 'production' });
+  const service = await startTestService({ origins: [siteUrl], mode: 'production', access: 'login' });
   const key = (await service.api<CreateTokenResponse>('POST', '/api/tokens', { token: service.adminToken, body: { kind: 'gateway', name: 'e2e' } })).json.secret;
   gateway = createGateway({ token: key, service: service.url, site: service.site.id, login: (request) => (signedIn(request.headers.get('cookie')) ? { name: 'Ann' } : null) });
   return {
