@@ -112,7 +112,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
     const label = state.expired
       ? 'Your pinshift session ended. Renew it.'
       : `Open pinshift, ${c.drafts} ${c.drafts === 1 ? 'note' : 'notes'} to send, ${c.check} ${c.check === 1 ? 'fix' : 'fixes'} to check`;
-    const face: IconName = state.expired ? 'warn' : state.mode === 'browse' ? 'pin' : (TOOLS.find(([m]) => m === state.mode)?.[1] ?? 'pin');
+    const face: IconName = state.expired ? 'warn' : state.mode === 'browse' ? 'mark' : (TOOLS.find(([m]) => m === state.mode)?.[1] ?? 'mark');
     const btn = h('button', { type: 'button', class: 'puck-btn', 'aria-label': label, title: label }, ic(face, 22));
     const puck = h(
       'div',
@@ -139,7 +139,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
   const drawDock = () => {
     const c = counts();
     const { state } = store;
-    const handle = h('button', { type: 'button', class: 'handle', 'aria-label': 'Collapse to the puck. Drag to move.', title: 'Collapse. Drag to move.' }, ic('pin', 22));
+    const handle = h('button', { type: 'button', class: 'handle', 'aria-label': 'Collapse to the puck. Drag to move.', title: 'Collapse. Drag to move.' }, ic('mark', 22));
     const dock = h(
       'div',
       { class: 'dock ink', role: 'toolbar', 'aria-label': 'pinshift' },

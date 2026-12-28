@@ -1,3 +1,5 @@
+<img src="docs/img/logo.svg" width="72" height="72" alt="">
+
 # pinshift
 
 Review a deployed web UI in your own browser and hand the notes straight to the coding agent that can fix them.
