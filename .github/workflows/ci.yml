@@ -30,13 +30,23 @@ jobs:
           cache: npm
 
       - run: npm ci
+        timeout-minutes: 3
 
       - name: typecheck
+        timeout-minutes: 3
         run: npm run typecheck
 
       - name: unit tests
+        timeout-minutes: 5
         run: npm test
 
+  # The engines and their system libraries come from Playwright's own image,
+  # the one built for the playwright-core version in the lockfile, so a
+  # Dependabot bump brings its image along. Installing them on the runner
+  # (`playwright install --with-deps`) fetched 140 MB of apt packages from the
+  # runner's Ubuntu mirror on every run. That mirror sometimes gives 30 kB/s,
+  # and three runs sat in that step until they were cancelled.
+  # Every step has its own limit, so a stall fails in minutes and names the step.
   browsers:
     name: browsers
     runs-on: ubuntu-latest
@@ -44,18 +54,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
+      - name: find the Playwright image
+        run: |
+          version=$(jq -er '.packages["node_modules/playwright-core"].version' package-lock.json)
+          echo "IMAGE=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_ENV"
 
-      - run: npm ci
+      - name: pull the Playwright image
+        timeout-minutes: 5
+        run: docker pull --quiet "$IMAGE"
 
-      - name: install WebKit and Chromium
-        run: npx playwright-core install --with-deps webkit chromium
+      # Node is the image's own, the current release line. The `test` job
+      # covers the oldest one.
+      - name: install the packages
+        timeout-minutes: 3
+        run: docker run --rm --init -v "$PWD:/work" -w /work "$IMAGE" sh -c 'node --version && npm ci'
 
       - name: the overlay in real engines
-        run: npm run test:e2e
+        timeout-minutes: 5
+        run: docker run --rm --init --ipc=host -v "$PWD:/work" -w /work "$IMAGE" npm run test:e2e
 
   plugin:
     name: plugin
@@ -69,6 +85,7 @@ jobs:
           node-version: 24
 
       - name: install Claude Code
+        timeout-minutes: 3
         run: npm install -g @anthropic-ai/claude-code
 
       - name: validate the manifest and skills
