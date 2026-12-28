@@ -22,7 +22,7 @@ Take `login` unless the site runs on the reviewer's own machine. Do not offer re
 Run `pinshift status`.
 
 - **It answers.** Note the address it prints and go on.
-- **Command not found.** Install it: `npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz` (Node 24 or newer). Not `npm install -g github:nnemirovsky/pinshift`: a global install from git fails in the build step.
+- **Command not found.** Install it: `npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz` (Node 22.18 or newer). Not `npm install -g github:nnemirovsky/pinshift`: a global install from git fails in the build step.
 - **Not running.** Start it with `pinshift serve`. For anything longer than a try-out it should run as a service of the machine (systemd user unit, launchd). Ask the user before installing one.
 
 It listens on `127.0.0.1:7467` and can stay there. The site reaches it through a private tunnel, never the reviewer's browser.

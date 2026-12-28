@@ -5,7 +5,7 @@
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=24"
+    "node": ">=22.18"
   },
   "bin": {
     "pinshift": "bin/pinshift.js"
@@ -33,14 +33,14 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/overlay/tsconfig.json && tsc -p e2e/tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:e2e": "node scripts/build-overlay.mjs && node --test --test-force-exit --test-timeout=60000 \"e2e/**/*.e2e.ts\"",
-    "serve": "node src/cli/main.ts serve",
+    "serve": "node bin/pinshift.js serve",
     "prepare": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "playwright-core": "1.66.1",
     "typescript": "^7.1.2"

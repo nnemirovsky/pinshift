@@ -56,7 +56,7 @@ The overlay collapses to a small round handle that can be dragged anywhere, and 
 
 ## Quick start
 
-Needs Node 24 or newer. This is the short way, with a site on your own machine. For a site on the web, see the next section.
+Needs Node 22.18 or newer. This is the short way, with a site on your own machine. For a site on the web, see the next section.
 
 ```sh
 npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
