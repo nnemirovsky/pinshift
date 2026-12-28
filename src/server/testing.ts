@@ -97,7 +97,8 @@ export async function startTestService(opts: TestServiceOptions = {}): Promise<T
 
   try {
     const origins = opts.origins ?? ['http://localhost:3000'];
-    const created = await api<SiteResponse>('POST', '/api/sites', { token: adminToken, body: { name: 'test', origins, repo: opts.repo ?? null, mode: opts.mode ?? 'staging' } });
+    // Review links, because the helper opens one to get its reviewer token. A gateway works on such a site too.
+    const created = await api<SiteResponse>('POST', '/api/sites', { token: adminToken, body: { name: 'test', origins, repo: opts.repo ?? null, mode: opts.mode ?? 'staging', access: 'link' } });
     if (created.status !== 201) throw new Error(`The test site could not be created: ${JSON.stringify(created.json)}`);
     const link = await api<{ review_link: string }>('POST', '/api/links', { token: adminToken, body: { site: created.json.site.id, reviewer: 'tester' } });
     if (link.status !== 201) throw new Error(`The test review link could not be created: ${JSON.stringify(link.json)}`);

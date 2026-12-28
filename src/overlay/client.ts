@@ -35,11 +35,19 @@ export interface Client {
   events(site: string, since: number, onEvent: (event: ServerEvent) => void, signal: AbortSignal): Promise<void>;
 }
 
-export function createClient(base: string, token: () => string | null): Client {
+export function createClient(base: string, token: () => string | null, login: boolean): Client {
+  /** Behind the site's gateway the browser's own cookie says who this is. On the service it is the token, and no cookie goes along. */
+  const access = (): Record<string, string> => (login ? {} : { authorization: `Bearer ${token() ?? ''}` });
+  const how: RequestInit = { credentials: login ? 'same-origin' : 'omit', redirect: login ? 'manual' : 'follow', cache: 'no-store', referrerPolicy: 'no-referrer' };
+  /** A login that ran out is answered with a redirect to the sign-in page, which a script must not follow. */
+  const checkLogin = (res: Response): void => {
+    if (res.type === 'opaqueredirect') throw new ApiFailure(401, 'unauthorized', 'Your sign-in on this site ended.');
+  };
+
   async function call<T>(method: string, path: string, opts: { query?: Record<string, string | null>; json?: unknown; blob?: Blob } = {}): Promise<T> {
     const url = new URL(base + path);
     for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== null && v !== '') url.searchParams.set(k, v);
-    const headers: Record<string, string> = { authorization: `Bearer ${token() ?? ''}` };
+    const headers = access();
     let body: BodyInit | undefined;
     if (opts.json !== undefined) {
       headers['content-type'] = 'application/json';
@@ -50,10 +58,11 @@ export function createClient(base: string, token: () => string | null): Client {
     }
     let res: Response;
     try {
-      res = await fetch(url, { method, headers, body, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+      res = await fetch(url, { ...how, method, headers, body });
     } catch {
       throw new ApiFailure(0, 'network', 'pinshift could not reach its service. Check your connection, then try again.');
     }
+    checkLogin(res);
     if (res.status === 204) return undefined as T;
     let parsed: unknown = null;
     try {
@@ -84,12 +93,11 @@ export function createClient(base: string, token: () => string | null): Client {
       url.searchParams.set('site', site);
       url.searchParams.set('since', String(since));
       const res = await fetch(url, {
-        headers: { authorization: `Bearer ${token() ?? ''}`, accept: 'text/event-stream' },
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
+        ...how,
+        headers: { ...access(), accept: 'text/event-stream' },
         signal,
       });
+      checkLogin(res);
       if (!res.ok || !res.body) throw new ApiFailure(res.status, 'events', `The event stream answered ${res.status}.`);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

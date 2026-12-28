@@ -5,7 +5,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
-import { LIMITS, ROUTES, SESSION_HEADER } from '../shared/api.ts';
+import { GATEWAY_HEADERS, LIMITS, ROUTES, SESSION_HEADER } from '../shared/api.ts';
 import type { ApiError, RouteName } from '../shared/api.ts';
 import { handleMcpRequest } from '../mcp/http.ts';
 import type { SkillSet } from '../mcp/skills.ts';
@@ -426,6 +426,10 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
     try {
       if (route.who !== 'public') {
         ctx.auth = core.authenticate(bearer(req), header(req, SESSION_HEADER));
+        if (ctx.auth.token.kind === 'gateway') {
+          if (route.who !== 'reviewer') throw forbidden('A gateway token can only do what a reviewer can.');
+          ctx.auth = core.throughGateway(ctx.auth, { site: header(req, GATEWAY_HEADERS.site), origin: header(req, GATEWAY_HEADERS.origin), reviewer: header(req, GATEWAY_HEADERS.reviewer) });
+        }
         const kind = ctx.auth.token.kind;
         if (route.who === 'admin' && kind !== 'admin') throw forbidden('This needs an admin token. The local one is in the data directory, and `pinshift` on the same machine uses it by itself.');
         if (route.who === 'agent' && kind === 'reviewer') throw forbidden('A reviewer token cannot do this. It needs an agent token.');

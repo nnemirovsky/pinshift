@@ -117,7 +117,7 @@ export function openThread(ctx: Ctx, id: string, onClose: () => void): ThreadVie
           { class: 'row' },
           dropBtn('Delete this draft'),
           h('button', { type: 'button', class: 'btn grow', onclick: () => (api.close(), ctx.actions.editDraft(note)) }, 'Edit'),
-          h('button', { type: 'button', class: 'btn pink grow2', disabled: note.pending.some((p) => p.kind === 'send'), onclick: () => act(() => ctx.actions.send()) }, store.live ? 'Review and send' : 'Send drafts'),
+          h('button', { type: 'button', class: 'btn pink grow2', disabled: note.pending.some((p) => p.kind === 'send'), onclick: () => act(() => ctx.actions.send()) }, store.confirms ? 'Review and send' : 'Send drafts'),
         ),
       );
     } else if (note.status === 'fixed') {

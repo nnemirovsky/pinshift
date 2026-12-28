@@ -1,14 +1,17 @@
 // Entry of the overlay bundle. Loaded by one script tag:
 //
-//   <script src="https://pinshift.example/pinshift.js" data-site="<site id>" async></script>
+//   <script src="/_pinshift/pinshift.js" data-site="<site id>" async></script>
 //
-// Without a review token this script does nothing at all: no element, no request, no listener.
-// A token arrives in the address fragment of a review link (`#pinshift=<token>`) and is kept for the
+// Loaded from the site's own gateway like this, the visitor is signed in already: the gateway serves the script to nobody
+// else. It uses the browser's login and shows itself.
+//
+// Loaded from the service (`https://pinshift.example/pinshift.js`) it needs a review token, and without one it does
+// nothing at all: no element, no request, no listener. A token arrives in the address fragment of a review link (`#pinshift=<token>`) and is kept for the
 // tab (live sites) or until it expires (staging sites).
 
-import { TOKEN_PREFIX } from '../shared/api.ts';
+import { GATEWAY_PATH, TOKEN_PREFIX } from '../shared/api.ts';
 import { startOverlay, type Overlay } from './app.ts';
-import { loadToken, loadUi, saveToken, type Config } from './state.ts';
+import { SITE_LOGIN, loadToken, loadUi, saveToken, type Config } from './state.ts';
 
 declare global {
   interface Window {
@@ -29,9 +32,12 @@ function readConfig(script: HTMLScriptElement): Config | null {
   const site = script.dataset.site?.trim();
   if (!site) return null;
   let service = script.dataset.service?.trim() ?? '';
+  let login = false;
   if (!service) {
     try {
-      service = new URL(script.src, location.href).origin;
+      const src = new URL(script.src, location.href);
+      login = src.origin === location.origin && src.pathname === `${GATEWAY_PATH}/pinshift.js`;
+      service = login ? src.origin + GATEWAY_PATH : src.origin;
     } catch {
       return null;
     }
@@ -39,6 +45,7 @@ function readConfig(script: HTMLScriptElement): Config | null {
   const hotkey = (script.dataset.hotkey ?? 'ctrl+shift+.').toLowerCase().replace(/\s+/g, '');
   return {
     service: service.replace(/\/+$/, ''),
+    login,
     site,
     hotkey: /^((ctrl|shift|alt|meta)\+)+[^+]$|^((ctrl|shift|alt|meta)\+)+[a-z0-9]+$/.test(hotkey) ? hotkey : 'ctrl+shift+.',
     build: script.dataset.build?.trim() || null,
@@ -46,7 +53,7 @@ function readConfig(script: HTMLScriptElement): Config | null {
   };
 }
 
-/** Takes `pinshift=<token>` out of the address fragment, leaving the rest of it alone. */
+/** Takes `pinshift=<value>` out of the address fragment, leaving the rest of it alone. */
 function takeTokenFromAddress(): string | null {
   const match = location.hash.match(/(?:^#|[#&])pinshift=([A-Za-z0-9_\-.~]+)/);
   if (!match) return null;
@@ -56,7 +63,7 @@ function takeTokenFromAddress(): string | null {
   } catch {
     // An address that cannot be rewritten keeps the fragment. The token still works.
   }
-  return match[1]!.startsWith(TOKEN_PREFIX.reviewer) ? match[1]! : null;
+  return match[1]!;
 }
 
 function main(): void {
@@ -69,15 +76,22 @@ function main(): void {
   if (window.top !== window && script.dataset.frames !== 'allow') return;
   window.__pinshiftLoaded = true;
 
-  const fromAddress = takeTokenFromAddress();
-  if (fromAddress) saveToken(config.site, fromAddress, false);
-  const token = { value: fromAddress ?? loadToken(config.site) };
+  const given = takeTokenFromAddress();
   const asked = window.__pinshift_activate === true;
-  // No token, never had one, and nobody asked: stay out of the page entirely.
-  if (!token.value && !loadUi(config.site)?.renew && !asked) return;
+  // The gateway sends a person back with `#pinshift=show` when they open its address.
+  if (config.login) return begin(config, SITE_LOGIN, given !== null, asked);
 
+  const fromAddress = given?.startsWith(TOKEN_PREFIX.reviewer) ? given : null;
+  if (fromAddress) saveToken(config.site, fromAddress, false);
+  const token = fromAddress ?? loadToken(config.site);
+  // No token, never had one, and nobody asked: stay out of the page entirely.
+  if (!token && !loadUi(config.site)?.renew && !asked) return;
+  begin(config, token, !!fromAddress, asked);
+}
+
+function begin(config: Config, token: string | null, arrived: boolean, asked: boolean): void {
   const start = () => {
-    window.pinshift = startOverlay(config, token, !!fromAddress);
+    window.pinshift = startOverlay(config, { value: token }, arrived);
     if (asked) window.pinshift.on();
   };
   if (document.body) start();

@@ -20,6 +20,7 @@ import type {
   Round,
   SessionRef,
   Site,
+  SiteAccess,
   SiteMode,
   TokenInfo,
   TokenKind,
@@ -38,6 +39,7 @@ create table if not exists sites (
   capture text not null default 'element',
   origins text not null,
   repo text,
+  access text not null default 'link',
   created_at text not null
 );
 create table if not exists tokens (
@@ -253,6 +255,7 @@ function siteOf(row: Row): Site {
     capture: row.capture as CaptureMode,
     origins: json<string[]>(row.origins, []),
     repo: text(row.repo),
+    access: row.access === 'login' ? 'login' : 'link',
     created_at: row.created_at as string,
   };
 }
@@ -333,6 +336,9 @@ export class Store {
     this.publicUrl = publicUrl;
     this.db.exec('pragma journal_mode = wal; pragma busy_timeout = 5000;');
     this.db.exec(SCHEMA);
+    // A data directory from before sites had an access setting: those sites were all opened by review links.
+    const columns = this.db.prepare('pragma table_info(sites)').all() as Array<{ name: string }>;
+    if (!columns.some((c) => c.name === 'access')) this.db.exec("alter table sites add column access text not null default 'link'");
   }
 
   close(): void {
@@ -391,22 +397,23 @@ export class Store {
 
   // --- sites ---
 
-  createSite(input: { name: string; origins: string[]; repo: string | null; mode: SiteMode; capture: CaptureMode }): Site {
-    const site: Site = { id: shortId('s', 8), name: input.name, mode: input.mode, capture: input.capture, origins: input.origins, repo: input.repo, created_at: now() };
+  createSite(input: { name: string; origins: string[]; repo: string | null; mode: SiteMode; capture: CaptureMode; access: SiteAccess }): Site {
+    const site: Site = { id: shortId('s', 8), name: input.name, mode: input.mode, capture: input.capture, origins: input.origins, repo: input.repo, access: input.access, created_at: now() };
     this.run(
-      'insert into sites (id, name, mode, capture, origins, repo, created_at) values (?, ?, ?, ?, ?, ?, ?)',
+      'insert into sites (id, name, mode, capture, origins, repo, access, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
       site.id,
       site.name,
       site.mode,
       site.capture,
       JSON.stringify(site.origins),
       site.repo,
+      site.access,
       site.created_at,
     );
     return site;
   }
 
-  updateSite(id: string, patch: { name?: string; origins?: string[]; repo?: string | null; mode?: SiteMode; capture?: CaptureMode }): Site | null {
+  updateSite(id: string, patch: { name?: string; origins?: string[]; repo?: string | null; mode?: SiteMode; capture?: CaptureMode; access?: SiteAccess }): Site | null {
     const current = this.getSite(id);
     if (!current) return null;
     const next: Site = {
@@ -416,8 +423,9 @@ export class Store {
       ...(patch.repo !== undefined ? { repo: patch.repo } : {}),
       ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
       ...(patch.capture !== undefined ? { capture: patch.capture } : {}),
+      ...(patch.access !== undefined ? { access: patch.access } : {}),
     };
-    this.run('update sites set name = ?, mode = ?, capture = ?, origins = ?, repo = ? where id = ?', next.name, next.mode, next.capture, JSON.stringify(next.origins), next.repo, id);
+    this.run('update sites set name = ?, mode = ?, capture = ?, origins = ?, repo = ?, access = ? where id = ?', next.name, next.mode, next.capture, JSON.stringify(next.origins), next.repo, next.access, id);
     return next;
   }
 

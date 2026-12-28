@@ -1,6 +1,6 @@
 {
   "name": "pinshift",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Review a deployed web UI in a real browser: pin notes, retype text, tweak styles, move things, and hand the round to a coding agent that reports back.",
   "type": "module",
   "private": true,
@@ -9,6 +9,13 @@
   },
   "bin": {
     "pinshift": "bin/pinshift.js"
+  },
+  "exports": {
+    "./gateway": {
+      "types": "./dist/gateway/index.d.ts",
+      "default": "./dist/gateway/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "bin",

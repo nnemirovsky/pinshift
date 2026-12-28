@@ -236,8 +236,17 @@ export interface Site {
   origins: string[];
   /** Local path of the repository the site is built from, for commit lookups. */
   repo: string | null;
+  /** How a reviewer gets in: `login` behind the site's own gateway, `link` with a secret review link. */
+  access: SiteAccess;
   created_at: string;
 }
+
+/**
+ * `login`: the site puts the overlay on its pages for people who are signed in (Cloudflare Access, or its own login) and
+ * passes their calls on through `/_pinshift/`. `link`: the page loads the overlay from the service and a review link
+ * hands it a token.
+ */
+export type SiteAccess = 'login' | 'link';
 
 /** A session that attached itself to a site, and the review link it was given. */
 export interface Binding {
@@ -262,7 +271,8 @@ export interface Round {
   delivery: { status: 'sent' | 'failed' | 'none'; detail: string };
 }
 
-export type TokenKind = 'reviewer' | 'agent' | 'admin';
+/** `gateway` is held by a site's gateway, which vouches for the reviewer it signed in. It can do what a reviewer can, nothing else. */
+export type TokenKind = 'reviewer' | 'agent' | 'admin' | 'gateway';
 
 export interface TokenInfo {
   id: string;

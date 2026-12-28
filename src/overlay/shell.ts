@@ -1,5 +1,6 @@
 // The puck, the dock it opens into, and the toasts. On a narrow screen the dock is a bottom sheet.
 
+import { GATEWAY_PATH } from '../shared/api.ts';
 import { ic, type Ctx } from './ctx.ts';
 import { clamp, h, viewport } from './dom.ts';
 import type { IconName } from './icons.ts';
@@ -102,7 +103,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
   const sendText = (n: number, short: boolean) => {
     if (!n) return short ? 'Nothing to send' : 'No drafts to send';
     const what = `${n} ${n === 1 ? 'note' : 'notes'}`;
-    return store.live ? `Review and send ${short ? n : what}` : `Send ${what}`;
+    return store.confirms ? `Review and send ${short ? n : what}` : `Send ${what}`;
   };
 
   const drawPuck = () => {
@@ -110,7 +111,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
     const { state } = store;
     const { left, top } = puckXY();
     const label = state.expired
-      ? 'Your pinshift session ended. Renew it.'
+      ? ctx.config.login ? 'Your sign-in on this site ended. Sign in again.' : 'Your pinshift session ended. Renew it.'
       : `Open pinshift, ${c.drafts} ${c.drafts === 1 ? 'note' : 'notes'} to send, ${c.check} ${c.check === 1 ? 'fix' : 'fixes'} to check`;
     const face: IconName = state.expired ? 'warn' : state.mode === 'browse' ? 'mark' : (TOOLS.find(([m]) => m === state.mode)?.[1] ?? 'mark');
     const btn = h('button', { type: 'button', class: 'puck-btn', 'aria-label': label, title: label }, ic(face, 22));
@@ -147,7 +148,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
       TOOLS.map((t) => toolBtn(t, false)),
       h('span', { class: 'sep', 'aria-hidden': 'true' }),
       h('button', { type: 'button', 'aria-pressed': String(state.notesOpen), 'aria-keyshortcuts': 'N', onclick: hooks.toggleNotes }, ic('notes'), h('span', null, 'Notes'), h('span', { class: 'count' }, String(c.all))),
-      h('button', { type: 'button', class: 'send', disabled: !c.drafts || state.busy, onclick: () => void ctx.actions.send() }, ic(store.live ? 'out' : 'send'), h('span', null, sendText(c.drafts, false))),
+      h('button', { type: 'button', class: 'send', disabled: !c.drafts || state.busy, onclick: () => void ctx.actions.send() }, ic(store.confirms ? 'out' : 'send'), h('span', null, sendText(c.drafts, false))),
       h('span', { class: 'sep', 'aria-hidden': 'true' }),
       h('button', { type: 'button', class: 'icon', 'aria-label': 'Hide pinshift until the shortcut', title: `Hide (${ctx.config.hotkey})`, onclick: hooks.hide }, ic('hide')),
       handle,
@@ -175,11 +176,11 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
         TOOLS.map((t) => toolBtn(t, true)),
         h('button', { type: 'button', 'aria-pressed': String(state.notesOpen), onclick: hooks.toggleNotes }, ic('notes', 20), h('span', null, `Notes, ${c.all}`)),
       ),
-      h('button', { type: 'button', class: 'send', disabled: !c.drafts || state.busy, onclick: () => void ctx.actions.send() }, ic(store.live ? 'out' : 'send'), sendText(c.drafts, false)),
+      h('button', { type: 'button', class: 'send', disabled: !c.drafts || state.busy, onclick: () => void ctx.actions.send() }, ic(store.confirms ? 'out' : 'send'), sendText(c.drafts, false)),
       h(
         'div',
         { class: 'foot' },
-        h('span', null, 'Hidden, it comes back with a two-finger double tap, or from your review link.'),
+        h('span', null, `Hidden, it comes back with a two-finger double tap, or from ${ctx.config.login ? `${GATEWAY_PATH}/ on this site` : 'your review link'}.`),
         h('button', { type: 'button', onclick: hooks.hide }, ic('hide', 16), 'Hide'),
       ),
     );

@@ -8,8 +8,10 @@ export type View = 'hidden' | 'puck' | 'open';
 export type Mode = 'browse' | 'comment' | 'tweak' | 'move' | 'region' | 'screen';
 
 export interface Config {
-  /** Origin of the pinshift service, no trailing slash. */
+  /** Address of the pinshift service, or of the site's gateway to it. No trailing slash. */
   service: string;
+  /** The overlay came from the site's own gateway: the browser's login is the access check, and there is no token. */
+  login: boolean;
   site: string;
   /** For example `ctrl+shift+.`. */
   hotkey: string;
@@ -80,6 +82,11 @@ export class Store {
 
   get live(): boolean {
     return this.state.boot?.site.mode === 'production';
+  }
+
+  /** Whether what is sent waits for a confirmation in a pinshift tab. */
+  get confirms(): boolean {
+    return this.state.boot?.confirm === true;
   }
 
   /** Notes on the page the reviewer is looking at, in pin order. */
@@ -158,6 +165,9 @@ const session = () => {
     return null;
   }
 };
+
+/** Stands in for a token when the browser's own login on the site is what the gateway checks. Never sent or stored. */
+export const SITE_LOGIN = 'site-login';
 
 export function loadToken(site: string): string | null {
   return read(session(), TOKEN_KEY(site)) ?? read(local(), TOKEN_KEY(site));
