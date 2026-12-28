@@ -117,7 +117,7 @@ export const gateway = createGateway({
 - With the site's own sign-in, a request without a login should lead to the site's sign-in page. Do that for `/_pinshift/` before the gateway.
 - `request.url` has to be the public address. Behind a proxy, build it from the forwarded host.
 
-Install the package with `npm install https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz`.
+Install the package with `npm install pinshift`.
 
 ## Content-Security-Policy
 

@@ -75,11 +75,11 @@ This is the short way, with a site on your own machine. Needs Node 22.18 or newe
 **1. Install the command and start the service.**
 
 ```sh
-npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
-pinshift serve                                  # http://127.0.0.1:7467
+npm install -g pinshift
+pinshift serve              # http://127.0.0.1:7467
 ```
 
-That installs the built package of the newest release. `npm install -g github:nnemirovsky/pinshift` does not work: for a global install npm builds a git package without its build tools. To install from a checkout, pack it first: `npm ci && npm pack && npm install -g ./pinshift-*.tgz`.
+The package on npm is built already. The same file is on every GitHub release as `pinshift.tgz`. `npm install -g github:nnemirovsky/pinshift` does not work: for a global install npm builds a git package without its build tools. To install from a checkout, pack it first: `npm ci && npm pack && npm install -g ./pinshift-*.tgz`.
 
 **2. Register your site.**
 
@@ -207,7 +207,7 @@ Version 0.2. What has been run:
 - The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a live site behind a sign-in, a phone, and a page with a strict CSP (`npm run test:e2e`).
 - The service, gateway, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`), on Node 22.18 and Node 24.
 - A codecast session woken by a real round.
-- The setup line above, twice, each time with a new Claude Code session that had no pinshift plugin, in a two-page static site on localhost. The second time the machine had no `pinshift` command: the agent fetched the guide, installed the command from the release, started a service, registered the site, put the overlay on its pages, attached itself and handed over a review link. Once it used the tag, and the overlay then loaded through the link in Chromium and WebKit. Once it used the proxy, and the proxied page carried the tag.
+- The setup line above, twice, each time with a new Claude Code session that had no pinshift plugin, in a two-page static site on localhost. The second time the machine had no `pinshift` command: the agent fetched the guide, installed the command (from the GitHub release, since it was not on npm then), started a service, registered the site, put the overlay on its pages, attached itself and handed over a review link. Once it used the tag, and the overlay then loaded through the link in Chromium and WebKit. Once it used the proxy, and the proxied page carried the tag.
 - The one-step plugin install, with Claude Code 2.1.355.
 
 What has not been run yet: the setup line for a site on the web or with an agent other than Claude Code, a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.

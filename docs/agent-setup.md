@@ -17,10 +17,10 @@ Read this file with `curl -fsSL`, not with a fetch tool that summarizes: the com
 pinshift --version
 ```
 
-If that answers, go to step 2. If the command is missing, install the built package of the newest release. It needs Node 22.18 or newer (`node --version`) and builds nothing:
+If that answers, go to step 2. If the command is missing, install it from npm. It needs Node 22.18 or newer (`node --version`) and builds nothing:
 
 ```sh
-npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
+npm install -g pinshift
 ```
 
 Do not use `npm install -g github:nnemirovsky/pinshift`: a global install from git fails in its build step. With an older Node, tell the person which version is there and ask how they want to update it.
