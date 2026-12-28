@@ -65,3 +65,42 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" pinshift.tgz --generate-notes --verify-tag
           fi
+
+  # The same package on npm. npm trusts this workflow file by name (a trusted
+  # publisher), so there is no token to keep. It is a job of its own so that
+  # only these steps can ask for that identity, not the build above.
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: take the package from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern pinshift.tgz
+
+      # npm cannot trust a workflow for a package that does not exist, so the
+      # first version goes up by hand and until then this step only says so.
+      - name: publish to npm
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! known=$(npm view pinshift versions --json 2>/dev/null); then
+            if [ "$(jq -r '.error.code? // empty' <<<"$known")" = E404 ]; then
+              echo "::warning::pinshift is not on npm yet, so $version was not published there. See Releases in CONTRIBUTING.md."
+              exit 0
+            fi
+            echo "npm did not say which versions it has: $known" >&2
+            exit 1
+          fi
+          if jq -e --arg v "$version" '[.] | flatten | index($v) != null' <<<"$known" >/dev/null; then
+            echo "pinshift $version is on npm already"
+            exit 0
+          fi
+          npm publish ./pinshift.tgz --access public

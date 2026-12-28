@@ -48,3 +48,19 @@ Scoped conventional commits with a lowercase description:
 feat(scope): add the thing
 fix(scope): stop doing the wrong thing
 ```
+
+## Releases
+
+Set the same version in `package.json`, `package-lock.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`, merge that, then push the tag `v<version>`. The `release` workflow refuses a tag that disagrees with them, builds the package, attaches it to a GitHub release as `pinshift.tgz` and publishes the same file to npm.
+
+npm accepts it from the workflow without a token, because the package names `release.yml` in this repository as its trusted publisher.
+
+That needs a package that exists, so the owner of the npm account publishes one version by hand, once. Make it a pre-release, right before a real release: npm drops a new trusted publisher that no release has used within two days.
+
+```sh
+npm login
+npm version 0.2.1-rc.0 --no-git-tag-version   # do not commit this
+npm publish --access public --tag next
+npm trust github pinshift --repo nnemirovsky/pinshift --file release.yml --allow-publish
+git restore package.json package-lock.json
+```
