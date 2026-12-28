@@ -62,10 +62,11 @@ The tools as a bottom sheet on a phone:
 Paste this into the coding agent that works on your site:
 
 ```text
-Set up pinshift for this project: https://github.com/nnemirovsky/pinshift. Read its setup guide at https://raw.githubusercontent.com/nnemirovsky/pinshift/main/skills/setup/SKILL.md (the files it mentions are in the references folder next to it) and follow it: install the pinshift command, start or find the service, register this site, put the overlay on it, and wire yourself up so that review notes reach you. Go ahead with everything that stays on this machine. Ask me before you install a system service or touch my hosting, DNS or Cloudflare account.
+Install and configure pinshift by following this guide:
+https://raw.githubusercontent.com/nnemirovsky/pinshift/main/docs/agent-setup.md
 ```
 
-The agent follows the setup guide in this repository. What stays on your machine it does by itself, and it asks before anything beyond it, such as a Cloudflare Access application for a site on the web.
+The guide is written for the agent. It installs the command, starts the service, registers your site, puts the overlay on it and connects itself. What stays on your machine it does by itself, and it asks before anything beyond it, such as a Cloudflare Access application for a site on the web.
 
 ### Or by hand
 
