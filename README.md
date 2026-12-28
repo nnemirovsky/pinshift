@@ -58,10 +58,12 @@ The overlay collapses to a small round handle that can be dragged anywhere, and 
 Needs Node 24 or newer.
 
 ```sh
-npm install -g github:nnemirovsky/pinshift
+npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
 pinshift serve                                  # http://127.0.0.1:7467
 pinshift site add shop --origin http://localhost:3000 --repo .
 ```
+
+That installs the built package of the newest release. `npm install -g github:nnemirovsky/pinshift` does not work: for a global install npm builds a git package without its build tools. To install from a checkout, pack it first: `npm ci && npm pack && npm install -g ./pinshift-*.tgz`.
 
 `site add` prints the tag. Put it in the layout your pages share:
 

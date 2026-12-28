@@ -9,7 +9,7 @@ Nothing on this page was run inside a real Claude Code session yet. The command,
 ## Install
 
 ```
-npm install -g github:nnemirovsky/pinshift
+npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
 claude plugin marketplace add nnemirovsky/pinshift
 claude plugin install pinshift@pinshift
 ```

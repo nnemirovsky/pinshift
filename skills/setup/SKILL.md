@@ -15,7 +15,7 @@ The overlay stays out of a page entirely until the visitor arrives through a rev
 Run `pinshift status`.
 
 - **It answers.** Note the address it prints and go on.
-- **Command not found.** Install it: `npm install -g github:nnemirovsky/pinshift` (Node 24 or newer).
+- **Command not found.** Install it: `npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz` (Node 24 or newer). Not `npm install -g github:nnemirovsky/pinshift`: a global install from git fails in the build step.
 - **Not running.** Start it with `pinshift serve`. For anything longer than a try-out it should run as a service of the machine (systemd user unit, launchd). Ask the user before installing one.
 
 The reviewer's browser has to reach the service, and a page on https can only load it over https. On one machine `http://127.0.0.1:7467` is enough for a site on `localhost`. For a deployed site, put the service behind TLS on a private address (`tailscale serve`, a reverse proxy on a VPN) and start it with `--public-url <that address>`. Do not expose it to the open internet without asking the user: see `references/production.md` for what is and is not protected.
