@@ -20,6 +20,8 @@ export interface TestServiceOptions {
   repo?: string | null;
   /** `production` makes the test site one. Default `staging`. */
   mode?: Site['mode'];
+  /** `login` switches the site over once it is made, which also ends `reviewLink` and `reviewerToken`. Default `link`. */
+  access?: Site['access'];
   /** Where the overlay bundle is. Default: `dist/pinshift.js` of this package. */
   overlayPath?: string;
   /** Directory of the skills served over MCP. Default: `skills` of this package. Null serves none. */
@@ -97,7 +99,8 @@ export async function startTestService(opts: TestServiceOptions = {}): Promise<T
 
   try {
     const origins = opts.origins ?? ['http://localhost:3000'];
-    const created = await api<SiteResponse>('POST', '/api/sites', { token: adminToken, body: { name: 'test', origins, repo: opts.repo ?? null, mode: opts.mode ?? 'staging' } });
+    // Review links, because the helper opens one to get its reviewer token.
+    const created = await api<SiteResponse>('POST', '/api/sites', { token: adminToken, body: { name: 'test', origins, repo: opts.repo ?? null, mode: opts.mode ?? 'staging', access: 'link' } });
     if (created.status !== 201) throw new Error(`The test site could not be created: ${JSON.stringify(created.json)}`);
     const link = await api<{ review_link: string }>('POST', '/api/links', { token: adminToken, body: { site: created.json.site.id, reviewer: 'tester' } });
     if (link.status !== 201) throw new Error(`The test review link could not be created: ${JSON.stringify(link.json)}`);
@@ -105,7 +108,8 @@ export async function startTestService(opts: TestServiceOptions = {}): Promise<T
     const reviewerToken = /#pinshift=(.+)$/.exec(entry.headers.get('location') ?? '')?.[1];
     const reviewerCookie = (entry.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     if (!reviewerToken || !reviewerCookie) throw new Error('The test review link did not hand out a page token.');
-    return { url, adminToken, agentToken, site: created.json.site, reviewerToken, reviewLink: link.json.review_link, reviewerCookie, dataDir, api, deliveries, close };
+    const site = opts.access === 'login' ? (await api<SiteResponse>('PATCH', `/api/sites/${created.json.site.id}`, { token: adminToken, body: { access: 'login' } })).json.site : created.json.site;
+    return { url, adminToken, agentToken, site, reviewerToken, reviewLink: link.json.review_link, reviewerCookie, dataDir, api, deliveries, close };
   } catch (error) {
     await close();
     throw error;

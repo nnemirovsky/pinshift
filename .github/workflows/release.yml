@@ -39,6 +39,21 @@ jobs:
           done
           exit "$fail"
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # The release carries the built package. Installing from git instead
+      # makes npm build it on the user's machine, and a global install does
+      # that without the build tools. The file name has no version in it, so
+      # releases/latest/download/pinshift.tgz always is the newest one.
+      - name: build the package
+        run: |
+          npm ci
+          npm pack
+          mv "pinshift-${GITHUB_REF_NAME#v}.tgz" pinshift.tgz
+
       # gh ships on the runner, so no third-party action is needed. A release
       # already published from a workstation is left as it is.
       - name: publish the release
@@ -48,5 +63,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "release $GITHUB_REF_NAME already exists"
           else
-            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+            gh release create "$GITHUB_REF_NAME" pinshift.tgz --generate-notes --verify-tag
           fi

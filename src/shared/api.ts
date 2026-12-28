@@ -10,6 +10,7 @@ import type {
   Round,
   SessionRef,
   Site,
+  SiteAccess,
   SiteMode,
   CaptureMode,
   TokenInfo,
@@ -19,8 +20,17 @@ import type {
 /** Default listen address of `pinshift serve`. */
 export const DEFAULT_PORT = 7467;
 
-/** Auth: `Authorization: Bearer <token>`. Token prefixes say the kind: ps_r_ reviewer, ps_a_ agent, ps_x_ admin. */
-export const TOKEN_PREFIX: Record<TokenKind, string> = { reviewer: 'ps_r_', agent: 'ps_a_', admin: 'ps_x_' };
+/** Auth: `Authorization: Bearer <token>`. Token prefixes say the kind: ps_r_ reviewer, ps_a_ agent, ps_x_ admin, ps_g_ gateway. */
+export const TOKEN_PREFIX: Record<TokenKind, string> = { reviewer: 'ps_r_', agent: 'ps_a_', admin: 'ps_x_', gateway: 'ps_g_' };
+
+/** Where a site's gateway answers, on the site's own address. The overlay loaded from here uses the browser's login, not a token. */
+export const GATEWAY_PATH = '/_pinshift';
+
+/**
+ * What a gateway says on every call: the site (id or name), the page origin it serves (one of the site's origins), and
+ * the name of the reviewer it signed in, percent-encoded. The service takes its word for all three.
+ */
+export const GATEWAY_HEADERS = { site: 'x-pinshift-site', origin: 'x-pinshift-origin', reviewer: 'x-pinshift-reviewer' } as const;
 
 /**
  * Optional on every agent call: which session is calling, as `<provider>:<id>`, for example `t3:abc123`.
@@ -36,7 +46,7 @@ export const SESSION_HEADER = 'x-pinshift-session';
  *
  * Who may call:
  *   public    no token
- *   reviewer  a reviewer token of the note's site (an agent or admin token also passes)
+ *   reviewer  a reviewer token of the note's site, or a gateway for one (an agent or admin token also passes)
  *   agent     an agent or admin token
  *   admin     an admin token
  */
@@ -126,6 +136,8 @@ export interface ApiError {
 export interface BootstrapResponse {
   site: Site;
   reviewer: { name: string };
+  /** Whether what the reviewer sends waits for a confirmation on the service's own page (a production site opened by a review link). */
+  confirm: boolean;
   /** When the page token stops working, so the overlay can renew it in time. */
   token_expires_at: string | null;
   /** Where the overlay sends the reviewer for a new page token: the reviewRenew address for this site, without `to`. */
@@ -222,7 +234,7 @@ export interface AttachRequest {
 export interface AttachResponse {
   binding: Binding;
   site: Site;
-  /** Open this in the browser to review. It is a reviewEntry address on the service. */
+  /** Open this in the browser to review: a reviewEntry address on the service, or the site's own sign-in address when its access is `login`. */
   review_link: string;
   /** The script tag the site needs, in case it is not there yet. */
   script_tag: string;
@@ -273,6 +285,8 @@ export interface CreateSiteRequest {
   mode?: SiteMode;
   /** Default follows the mode. */
   capture?: CaptureMode;
+  /** Default `login`, or `link` when every origin is on this machine. */
+  access?: SiteAccess;
 }
 export interface SiteResponse {
   site: Site;

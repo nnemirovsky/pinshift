@@ -5,7 +5,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
-import { LIMITS, ROUTES, SESSION_HEADER } from '../shared/api.ts';
+import { GATEWAY_HEADERS, LIMITS, ROUTES, SESSION_HEADER } from '../shared/api.ts';
 import type { ApiError, RouteName } from '../shared/api.ts';
 import { handleMcpRequest } from '../mcp/http.ts';
 import type { SkillSet } from '../mcp/skills.ts';
@@ -44,6 +44,7 @@ interface Compiled {
 }
 
 const HEARTBEAT_MS = 20_000;
+const GATEWAY_STREAM_MS = 5 * 60_000;
 const FORM_BYTES = 64 * 1024;
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'";
 const ALLOW_HEADERS = `authorization, content-type, last-event-id, ${SESSION_HEADER}`;
@@ -219,6 +220,8 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
     const push = (row: EventRow): void => {
       chain = chain.then(async () => {
         if (!open || row.id <= last) return;
+        // A token revoked since the stream opened gets nothing more.
+        if (!core.store.tokenWorks(auth.token.id)) return stop();
         last = row.id;
         const event = await core.materialize(row, auth).catch(() => null);
         if (event && open) res.write(`id: ${event.id}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
@@ -243,9 +246,11 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
       streams.delete(stop);
       res.end();
     };
+    const opened = Date.now();
     const beat = setInterval(() => {
-      // A page token that ran out ends its stream; the overlay renews and reconnects.
-      if (auth.token.expires_at && auth.token.expires_at <= new Date().toISOString()) stop();
+      // A token that ran out or was revoked ends its stream; the overlay renews and reconnects. Behind a gateway the
+      // stream also ends now and then, so that the gateway looks at the sign-in again.
+      if (!core.store.tokenWorks(auth.token.id) || (auth.gateway && Date.now() - opened > GATEWAY_STREAM_MS)) stop();
       else res.write(': ping\n\n');
     }, HEARTBEAT_MS);
     beat.unref();
@@ -426,6 +431,10 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
     try {
       if (route.who !== 'public') {
         ctx.auth = core.authenticate(bearer(req), header(req, SESSION_HEADER));
+        if (ctx.auth.token.kind === 'gateway') {
+          if (route.who !== 'reviewer') throw forbidden('A gateway token can only do what a reviewer can.');
+          ctx.auth = core.throughGateway(ctx.auth, { site: header(req, GATEWAY_HEADERS.site), origin: header(req, GATEWAY_HEADERS.origin), reviewer: header(req, GATEWAY_HEADERS.reviewer) });
+        }
         const kind = ctx.auth.token.kind;
         if (route.who === 'admin' && kind !== 'admin') throw forbidden('This needs an admin token. The local one is in the data directory, and `pinshift` on the same machine uses it by itself.');
         if (route.who === 'agent' && kind === 'reviewer') throw forbidden('A reviewer token cannot do this. It needs an agent token.');

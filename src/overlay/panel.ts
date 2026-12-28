@@ -73,7 +73,7 @@ export function openPanel(ctx: Ctx, onClose: () => void): NotesPanel {
     select.value = [...select.options].some((o) => o.value === store.state.target) ? store.state.target : 'auto';
 
     const sendLabel = sendable.length
-      ? live
+      ? store.confirms
         ? `Review and send ${sendable.length} ${sendable.length === 1 ? 'note' : 'notes'}`
         : `Send ${sendable.length} ${sendable.length === 1 ? 'note' : 'notes'}`
       : 'No drafts to send';
@@ -98,7 +98,7 @@ export function openPanel(ctx: Ctx, onClose: () => void): NotesPanel {
           : null,
         h('label', { for: 'ps-deliver' }, 'Deliver to'),
         select,
-        h('button', { type: 'button', class: 'btn pink', disabled: !sendable.length || store.state.busy, onclick: () => void ctx.actions.send() }, ic(live ? 'out' : 'send'), sendLabel),
+        h('button', { type: 'button', class: 'btn pink', disabled: !sendable.length || store.state.busy, onclick: () => void ctx.actions.send() }, ic(store.confirms ? 'out' : 'send'), sendLabel),
       ),
     ];
     panel.append(...parts.filter((part): part is Node => part !== null));

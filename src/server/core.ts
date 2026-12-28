@@ -5,7 +5,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { LIMITS, canTransition, formatSession, parseSession } from '../shared/api.ts';
+import { GATEWAY_PATH, LIMITS, canTransition, formatSession, parseSession } from '../shared/api.ts';
 import type {
   AttachResponse,
   BootstrapResponse,
@@ -20,7 +20,7 @@ import type {
 } from '../shared/api.ts';
 import type { Deliverer, PinshiftConfig } from '../shared/config.ts';
 import { ACTIVE_STATUSES } from '../shared/types.ts';
-import type { Actor, Attachment, Binding, CaptureMode, Note, NoteInput, NoteStatus, Round, SessionRef, Site, SiteMode, TokenInfo, TokenKind } from '../shared/types.ts';
+import type { Actor, Attachment, Binding, CaptureMode, Note, NoteInput, NoteStatus, Round, SessionRef, Site, SiteAccess, SiteMode, TokenInfo, TokenKind } from '../shared/types.ts';
 import { ApiFailure, badRequest, conflict, forbidden, notFound, tooLarge, unauthorized } from './errors.ts';
 import { codecastSessionOf, isAncestor, looksLikeCommit, sameCommit } from './git.ts';
 import type { Hub } from './hub.ts';
@@ -36,6 +36,8 @@ import { VERSION } from './version.ts';
 export interface Auth {
   token: StoredToken;
   session: SessionRef | null;
+  /** The gateway's address on the reviewed site (`https://example.com/_pinshift`) when the call came through one. */
+  gateway: string | null;
 }
 
 /** A failure that is shown to a person as a small HTML page (the review link, renew and confirm routes). */
@@ -168,7 +170,9 @@ export class Core {
   }
 
   scriptTag(site: Site): string {
-    return `<script src="${this.publicUrl}/pinshift.js" data-site="${site.id}" async></script>`;
+    // A site with a sign-in needs a tag of its own only where it runs on this machine: there it is reviewed by link.
+    const local = site.origins.find(isLoopback);
+    return `<script src="${signsIn(site, local ?? null) ? GATEWAY_PATH : this.publicUrl}/pinshift.js" data-site="${site.id}" async></script>`;
   }
 
   /** The token behind a bearer value. Throws 401 with a sentence for a missing, unknown or expired one. */
@@ -177,7 +181,34 @@ export class Core {
     const token = this.store.findTokenBySecret(bearer);
     if (!token) throw unauthorized('This token is not known, or it was revoked. Open the review link again, or use a current token.');
     if (token.expires_at && token.expires_at <= now()) throw unauthorized('This page token expired. Open the review link again to get a new one.');
-    return { token, session: parseSession(sessionHeader) };
+    return { token, session: parseSession(sessionHeader), gateway: null };
+  }
+
+  /**
+   * What a gateway's call may do: exactly what a reviewer of the named site may. The gateway signed the person in, so
+   * nothing here waits for a second confirmation, and addresses in the answers stay on the reviewed site.
+   */
+  throughGateway(auth: Auth, headers: { site: string | null; origin: string | null; reviewer: string | null }): Auth {
+    const site = this.siteFor(auth, headers.site);
+    const origin = headers.origin ? safeOrigin(headers.origin) : null;
+    if (!origin) throw badRequest('A gateway has to name the page origin it serves.');
+    if (!site.origins.some((o) => originMatches(o, origin))) {
+      throw forbidden(`${origin} is not one of the origins of the site "${site.name}". Add it with \`pinshift site set ${site.name} --add-origin ${origin}\`.`);
+    }
+    // A site on review links may rely on their confirmation page, which a gateway does without.
+    if (site.access !== 'login') throw forbidden(`The site "${site.name}" is reviewed by link, not through a gateway. Change that with \`pinshift site set ${site.name} --access login\`.`);
+    let name = '';
+    try {
+      name = decodeURIComponent(headers.reviewer ?? '').trim().slice(0, 120);
+    } catch {
+      // Not percent-encoding: refused below like a missing name.
+    }
+    if (!name) throw badRequest('A gateway has to name the reviewer it signed in.');
+    return {
+      token: { ...auth.token, kind: 'reviewer', name, site_id: site.id, binding_id: null, reviewer_session_id: null },
+      session: null,
+      gateway: `${origin}${GATEWAY_PATH}`,
+    };
   }
 
   private emit(siteId: string, type: EventRow['type'], reason: EventRow['reason'], noteId: string | null, roundId: string | null = null): void {
@@ -245,7 +276,13 @@ export class Core {
   private async view(note: Note, site: Site, auth: Auth, build: string | null, agentView: boolean): Promise<Note> {
     const sessionId = !agentView && auth.token.kind === 'reviewer' ? auth.token.reviewer_session_id : null;
     const pending = sessionId ? this.store.pendingForNote(sessionId, note.id).map((p) => ({ id: p.id, kind: p.kind, body: p.body, created_at: p.created_at })) : [];
-    return { ...note, pending, deployed: await this.deployedOf(note, site, build) };
+    const attachments = auth.gateway ? note.attachments.map((a) => this.fileFor(auth, a)) : note.attachments;
+    return { ...note, attachments, pending, deployed: await this.deployedOf(note, site, build) };
+  }
+
+  /** A reviewer behind a gateway reads files through it: the service itself is out of their browser's reach. */
+  private fileFor(auth: Auth, attachment: Attachment): Attachment {
+    return auth.gateway ? { ...attachment, url: `${auth.gateway}/files/${attachment.id}` } : attachment;
   }
 
   private async reload(id: string, site: Site, auth: Auth, agentView = false): Promise<Note> {
@@ -272,7 +309,7 @@ export class Core {
 
   /** Whether this call has to wait for the reviewer's confirmation on the service's own page. */
   private gated(auth: Auth, site: Site): boolean {
-    return site.mode === 'production' && auth.token.kind === 'reviewer';
+    return site.mode === 'production' && auth.token.kind === 'reviewer' && !auth.gateway;
   }
 
   private reviewerSession(auth: Auth): string {
@@ -416,8 +453,9 @@ export class Core {
     return {
       site,
       reviewer: { name: auth.token.name },
+      confirm: this.gated(auth, site),
       token_expires_at: auth.token.expires_at,
-      renew_url: `${this.publicUrl}/renew?site=${encodeURIComponent(site.id)}`,
+      renew_url: auth.gateway ? `${auth.gateway}/` : `${this.publicUrl}/renew?site=${encodeURIComponent(site.id)}`,
       confirm_url: confirmUrl,
       notes,
       bindings,
@@ -505,7 +543,7 @@ export class Core {
     const attachment = this.store.addAttachment({ note_id: id, role, mime, w, h, bytes: bytes.length });
     await writeFile(this.filePath(attachment.id), bytes, { mode: 0o600 });
     this.emit(site.id, 'note.updated', 'screenshot', id);
-    return { note: await this.reload(id, site, auth), attachment };
+    return { note: await this.reload(id, site, auth), attachment: this.fileFor(auth, attachment) };
   }
 
   async addMessage(auth: Auth, id: string, body: unknown): Promise<MessageResponse> {
@@ -865,6 +903,14 @@ export class Core {
   }
 
   private reviewLink(site: Site, reviewer: string, bindingId: string | null, url: string | null): string {
+    const page = url ? new URL(url) : null;
+    const fixed = site.origins.filter((o) => !o.includes('*'));
+    const origin = page?.origin ?? fixed.find((o) => signsIn(site, o)) ?? fixed[0] ?? null;
+    if (signsIn(site, origin)) {
+      // Not a secret: whoever opens it has to sign in. Which session the notes go to follows from the attachment.
+      if (!origin) throw badRequest(`The site "${site.name}" has no fixed address. Give \`url\`, the page to review.`);
+      return `${origin}${GATEWAY_PATH}/${page ? `?to=${encodeURIComponent(page.pathname + page.search + page.hash)}` : ''}`;
+    }
     const { code } = this.store.createLink({ site_id: site.id, reviewer, binding_id: bindingId });
     return `${this.publicUrl}/r/${code}${url ? `?to=${encodeURIComponent(url)}` : ''}`;
   }
@@ -898,7 +944,7 @@ export class Core {
       if (auth.token.kind !== 'admin' || !origin) {
         throw notFound(`There is no site "${name}". Create it first: \`pinshift site add ${name} --origin https://staging.example.com\`.`);
       }
-      site = this.store.createSite({ name: this.siteName(name), origins: [parseOrigin(origin, 'origin')], repo: null, mode: 'staging', capture: 'element' });
+      site = this.store.createSite({ name: this.siteName(name), origins: [parseOrigin(origin, 'origin')], repo: null, mode: 'staging', capture: 'element', access: 'link' });
     }
     const page = this.pageUrl(auth, site, request.url);
     site = page.site;
@@ -955,13 +1001,21 @@ export class Core {
     return value;
   }
 
+  private parseAccess(value: unknown): SiteAccess | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (value !== 'login' && value !== 'link') throw badRequest('access must be login or link.');
+    return value;
+  }
+
   createSite(body: unknown): SiteResponse {
     const request = isDict(body) ? body : {};
     const name = this.siteName(request.name);
     if (this.store.findSite(name)) throw conflict(`A site named "${name}" already exists. Pick another name, or change that one.`);
     const mode = this.parseMode(request.mode) ?? 'staging';
     const capture = this.parseCapture(request.capture) ?? (mode === 'production' ? 'off' : 'element');
-    const site = this.store.createSite({ name, origins: this.parseOrigins(request.origins), repo: optionalString(request.repo, 'repo', 1000), mode, capture });
+    const origins = this.parseOrigins(request.origins);
+    const access = this.parseAccess(request.access) ?? (origins.every(isLoopback) ? 'link' : 'login');
+    const site = this.store.createSite({ name, origins, repo: optionalString(request.repo, 'repo', 1000), mode, capture, access });
     return { site, script_tag: this.scriptTag(site) };
   }
 
@@ -980,17 +1034,21 @@ export class Core {
     const mode = this.parseMode(request.mode);
     if (mode) patch.mode = mode;
     const capture = this.parseCapture(request.capture);
+    const access = this.parseAccess(request.access);
+    if (access) patch.access = access;
     if (capture) patch.capture = capture;
     // Turning a site into production also turns its screenshots off, unless the same call says otherwise.
     else if (mode === 'production' && current.mode !== 'production') patch.capture = 'off';
     const site = this.store.updateSite(current.id, patch) as Site;
+    // From here on a sign-in decides who gets in, so the links handed out before stop working.
+    if (site.access === 'login' && current.access !== 'login') this.store.endLinks(site.id);
     return { site, script_tag: this.scriptTag(site) };
   }
 
   createToken(body: unknown): CreateTokenResponse {
     const request = isDict(body) ? body : {};
     const kind = request.kind as TokenKind;
-    if (kind !== 'reviewer' && kind !== 'agent' && kind !== 'admin') throw badRequest('kind must be reviewer, agent or admin.');
+    if (kind !== 'reviewer' && kind !== 'agent' && kind !== 'admin' && kind !== 'gateway') throw badRequest('kind must be reviewer, agent, gateway or admin.');
     const name = requireString(request.name, 'name', 120);
     const site = typeof request.site === 'string' && request.site ? this.siteOrThrow(request.site) : null;
     if (kind === 'reviewer' && !site) throw badRequest('A reviewer token belongs to one site. Say which with `site`.');
@@ -1230,6 +1288,16 @@ function safeOrigin(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** An origin only this machine can open. */
+function isLoopback(origin: string): boolean {
+  return /^https?:\/\/(localhost|[^/]+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(origin);
+}
+
+/** Whether a reviewer gets in on this origin by signing in. A copy on this machine next to a site on the web goes by link. */
+function signsIn(site: Site, origin: string | null): boolean {
+  return site.access === 'login' && (!origin || !isLoopback(origin) || site.origins.every(isLoopback));
 }
 
 export { ApiFailure };

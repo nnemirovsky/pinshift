@@ -1,5 +1,7 @@
 # The overlay tag
 
+For a site on `localhost`, and for sites that use review links (`--access link`). Behind a gateway the tag is put on the page for you, as `<script src="/_pinshift/pinshift.js" data-site="<site id>" async>`: see `gateway.md`. The attributes, anchors and single-page notes below hold for both.
+
 ```html
 <script src="https://pinshift.example/pinshift.js" data-site="<site id>" async></script>
 ```
@@ -16,11 +18,11 @@
 | `data-frames="allow"` | Lets the overlay run when the page sits inside a frame | off: a framed page is not reviewed |
 | `data-shadow="open"` | Opens the shadow root, for automated tests of the overlay itself | closed |
 
-Pick a hotkey the site does not use. On a phone, a two-finger double tap does the same, and opening the review link again always brings the overlay back.
+Pick a hotkey the site does not use. On a phone, a two-finger double tap does the same, and opening the review link, or `/_pinshift/` on the site, always brings the overlay back.
 
 ## One switch
 
-Read the service address and site id from configuration and render nothing when they are missing. Two variables are enough, for example `PINSHIFT_URL` and `PINSHIFT_SITE`, set on staging and preview deployments and left unset on production until section 6 of the skill is decided.
+Read the service address and site id from configuration and render nothing when they are missing. Two variables are enough, for example `PINSHIFT_URL` and `PINSHIFT_SITE`, set in development and left unset everywhere else.
 
 ## By framework
 
@@ -149,7 +151,7 @@ A note finds its element again by, in order: a source location, a test id, its t
 
 ## Content-Security-Policy
 
-Allow the service's origin in `script-src` (and `script-src-elem` when the policy sets it), `connect-src` and `img-src`. With `'strict-dynamic'`, give the tag the page's nonce. Add `data:` to `img-src` if element screenshots are wanted: the picture is drawn in the page from a `data:` image, and without it notes are simply saved without one.
+With a gateway, `'self'` is enough. With review links, allow the service's origin in `script-src` (and `script-src-elem` when the policy sets it), `connect-src` and `img-src`. With `'strict-dynamic'`, give the tag the page's nonce. Add `data:` to `img-src` if element screenshots are wanted: the picture is drawn in the page from a `data:` image, and without it notes are simply saved without one.
 
 Nothing else has to change. The overlay keeps its styles in constructed stylesheets and sets element styles through the CSSOM, so a `style-src` without `'unsafe-inline'` does not block it. It builds its interface with DOM calls and never assigns HTML strings, so `require-trusted-types-for 'script'` does not either. A test runs the overlay under `default-src 'none'` with Trusted Types enforced in WebKit and Chromium.
 

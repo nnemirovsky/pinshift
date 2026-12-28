@@ -30,7 +30,7 @@ function ok(result: Ran, what: string): Ran {
   return result;
 }
 
-const COMMANDS = ['serve', 'status', 'site add', 'site set', 'site ls', 'token create', 'token ls', 'token revoke', 'link', 'attach', 'list', 'get', 'claim', 'release', 'reply', 'resolve', 'watch', 'wait', 'mcp', 'proxy', 'bookmarklet', 'init'];
+const COMMANDS = ['serve', 'status', 'site add', 'site set', 'site ls', 'token create', 'token ls', 'token revoke', 'gateway init', 'link', 'attach', 'list', 'get', 'claim', 'release', 'reply', 'resolve', 'watch', 'wait', 'mcp', 'proxy', 'bookmarklet', 'init'];
 
 test('every command has --help, and the overview lists them all', async () => {
   const overview = ok(await run(['--help']), 'overview');

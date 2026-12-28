@@ -42,8 +42,11 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     touch: matchMedia('(pointer: coarse)').matches,
   });
   const position = { x: saved?.x ?? 1, y: saved?.y ?? 1 };
-  let renewUrl = saved?.renew ?? null;
+  let renewUrl = config.login ? `${config.service}/` : (saved?.renew ?? null);
   let hinted = saved?.hinted ?? false;
+
+  const ENDED = config.login ? 'Your sign-in on this site ended.' : 'Your pinshift session ended.';
+  const RENEW = config.login ? 'Sign in' : 'Renew';
 
   // ---------- DOM ----------
   const host = document.createElement('div');
@@ -73,7 +76,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
   for (const type of ['keydown', 'keyup', 'keypress'] as const) root.addEventListener(type, (e) => e.stopPropagation());
   const mount = () => (document.body ?? document.documentElement).appendChild(host);
 
-  const client = createClient(config.service, () => token.value);
+  const client = createClient(config.service, () => token.value, config.login);
   const persist = () => saveUi(config.site, { view: store.state.view, x: position.x, y: position.y, target: store.state.target, renew: renewUrl, hinted });
 
   // A toast never takes a click meant for the page: only its button does.
@@ -90,7 +93,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
 
   const expire = () => {
     token.value = null;
-    saveToken(config.site, null, false);
+    if (!config.login) saveToken(config.site, null, false);
     stream?.abort();
     store.set({ expired: true, mode: 'browse', notesOpen: false, thread: null });
   };
@@ -102,16 +105,16 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
   const fail = (error: unknown) => {
     if (error instanceof ApiFailure && error.status === 401) {
       expire();
-      toast('Your pinshift session ended.', renewUrl ? { label: 'Renew', run: renew } : undefined, 0);
+      toast(ENDED, renewUrl ? { label: RENEW, run: renew } : undefined, 0);
       return;
     }
     toast(error instanceof ApiFailure ? error.message : 'pinshift hit an unexpected problem. Try that again.');
   };
 
   // ---------- actions ----------
-  /** On a live site a round is confirmed in a tab of the service. It has to be opened inside the click. */
+  /** Where a round has to be confirmed, that happens in a tab of the service. It has to be opened inside the click. */
   const confirmTab = () => {
-    if (!store.live) return null;
+    if (!store.confirms) return null;
     try {
       return window.open('about:blank', '_blank');
     } catch {
@@ -347,7 +350,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
       const notes = new Map<string, Note>();
       for (const note of res.notes) if (note.status !== 'dropped') notes.set(note.id, note);
       renewUrl = res.renew_url;
-      saveToken(config.site, token.value, res.site.mode === 'staging');
+      if (!config.login) saveToken(config.site, token.value, res.site.mode === 'staging');
       store.set({ boot: res, notes, expired: false });
       persist();
     })();
@@ -372,7 +375,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     } catch (error) {
       if (error instanceof ApiFailure && error.status === 401) {
         expire();
-        if (renewUrl) toast('Your pinshift session ended.', { label: 'Renew', run: renew }, 0);
+        if (renewUrl) toast(ENDED, { label: RENEW, run: renew }, 0);
         else setView('hidden');
       } else fail(error);
     }
@@ -534,7 +537,8 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
 
   // ---------- first paint ----------
   // An ended session never announces itself: the reviewer finds out when they call the overlay.
-  const firstView: View = arrivedByLink ? 'puck' : token.value ? (saved?.view ?? 'hidden') : 'hidden';
+  // Someone signed in through the site's gateway gets the handle on every page, until they hide it.
+  const firstView: View = arrivedByLink ? 'puck' : token.value ? (saved?.view ?? (config.login ? 'puck' : 'hidden')) : 'hidden';
   if (firstView !== 'hidden') {
     setView(firstView);
     if (arrivedByLink && !hinted) {

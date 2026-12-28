@@ -111,7 +111,7 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
     'div',
     { class: 'slip', role: 'dialog', 'aria-label': existing ? `Edit note ${existing.seq}` : 'New note' },
     h('div', { class: 'head' }, ic('pencil', 16), anchorLine, el && !existing ? parentBtn : null),
-    live ? h('div', { class: 'livestrip' }, ic('warn', 15), h('span', null, h('b', null, 'Live site. '), 'Nothing reaches an agent until you confirm it in a pinshift tab.')) : null,
+    live && store.confirms ? h('div', { class: 'livestrip' }, ic('warn', 15), h('span', null, h('b', null, 'Live site. '), 'Nothing reaches an agent until you confirm it in a pinshift tab.')) : null,
     seg,
     edits,
     h('div', { class: 'field' }, h('label', { for: 'ps-note' }, kind === 'question' ? 'What do you want to know?' : 'What should the agent do?'), text),

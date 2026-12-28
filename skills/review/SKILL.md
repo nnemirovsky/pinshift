@@ -1,7 +1,7 @@
 ---
 name: review
-description: This skill should be used when the user asks to "check the review notes", "fix the pinshift notes", "work through the UI feedback", "give me a review link", "I'll review it on staging", "wait for my notes", or when a message says pinshift review notes need this session. Covers attaching the session to a site, handing over the review link, getting woken when notes arrive, and reading, claiming, fixing and reporting each note.
-version: 0.1.0
+description: This skill should be used when the user asks to "check the review notes", "fix the pinshift notes", "work through the UI feedback", "give me a review link", "I'll review it", "I'll review it on staging", "wait for my notes", or when a message says pinshift review notes need this session. Covers attaching the session to a site, handing over the address to review, getting woken when notes arrive, and reading, claiming, fixing and reporting each note.
+version: 0.2.0
 ---
 
 # Review notes from pinshift
@@ -16,7 +16,7 @@ The service is reached through MCP tools named `pinshift_*` or through the `pins
 
 | Step | MCP tool | Command |
 |---|---|---|
-| Tie this session to a site, get the review link | `pinshift_attach` | `pinshift attach <site> --url <page>` |
+| Tie this session to a site, get the address to review | `pinshift_attach` | `pinshift attach <site> --url <page>` |
 | See what waits | `pinshift_list` | `pinshift list` |
 | Read one note in full | `pinshift_get` | `pinshift get <id>` |
 | Take a note | `pinshift_claim` | `pinshift claim <id>` |
@@ -34,8 +34,10 @@ If neither the tools nor the command exist, pinshift is not installed here: say 
 Do this when UI work is deployed somewhere the user can open it and they want to look at it.
 
 1. Attach: call `pinshift_attach` with the site, `url` set to the page to open first, `branch`, and `commit` set to the commit the deployment is built from. A site that does not exist yet is created when `origin` is given and the token is an admin one.
-2. Give the user the review link from the answer. It is a secret that lets its holder write notes into this session: show it to the user in this conversation only. Never put it in a commit, a PR, an issue or a log.
-3. Say in one line what happens next: they open the link, the tools appear on the page, and what they send comes back here.
+2. Give the user the address from the answer. What it is depends on the site:
+   - **Behind a sign-in** (the default for a site on the web): `https://<site>/_pinshift/?to=...`. It holds no secret. If they signed in on this browser before, the overlay is on every page already and they can just open the site. Notes go to the session that attached last, so attach again when you take over from another session.
+   - **A review link**: a secret that lets its holder write notes into this session. Show it to the user in this conversation only. Never put it in a commit, a PR, an issue or a log.
+3. Say in one line what happens next: they open it, the tools appear on the page, and what they send comes back here.
 4. Make sure something will wake this session (next section), then end the turn. Do not poll.
 
 ## Getting woken

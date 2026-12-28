@@ -20,10 +20,12 @@ Only the latest release gets security fixes.
 
 pinshift puts a script on other people's pages and carries text from a browser to a coding agent, so these count as vulnerabilities:
 
-- A script on a reviewed page, or anyone without the reviewer's cookie, getting a round, a message or a reopen delivered to an agent on a site in production mode.
+- Anyone who is not signed in as a reviewer getting the overlay, a note or a file through a gateway, or getting anything delivered to an agent through one. That includes a forged, expired or foreign login, and a page of another origin.
+- A gateway passing on a call the overlay does not make, a visitor's cookie, or its own token.
+- On a site in production mode that uses review links: a script on a reviewed page, or anyone without the reviewer's cookie, getting a round, a message or a reopen delivered to an agent.
 - Reviewer text or page text reaching an agent outside the marked block of untrusted data, or appearing in a wake-up message at all.
-- One token reading or changing what its kind or its site should not reach: a reviewer token on another site, an agent seeing drafts, anyone reading an admin, agent or adapter secret.
-- The overlay changing a page for a visitor who did not arrive through a review link, or leaking a review token to another origin.
+- One token reading or changing what its kind or its site should not reach: a gateway or reviewer token on another site or on an agent's or admin's route, an agent seeing drafts, anyone reading an admin, agent or adapter secret.
+- The overlay changing a page for a visitor who is not a reviewer, or leaking a review token to another origin.
 - The service writing outside its data directory, or running a command with text that came from a note, a page or a request.
 - The proxy forwarding to a host other than its target, or the adapters sending a token anywhere but the configured service.
 - A screenshot containing what the page did not show, such as typed input values.
@@ -31,6 +33,7 @@ pinshift puts a script on other people's pages and carries text from a browser t
 Out of scope:
 
 - An attacker who already controls the machine the service runs on, or the reviewer's browser profile.
+- A script on the reviewed page acting as a reviewer who is signed in through a gateway and has that page open. It shares the page's origin. The setup skill says so, and offers review links with confirmation where that matters.
 - A service deliberately exposed to the internet with its admin token published.
 - What a coding agent does with a note once it has read it. pinshift marks the text as untrusted, and the agent's own rules decide the rest.
 - Denial of service by someone who holds a valid token.

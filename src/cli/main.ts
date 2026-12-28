@@ -2,6 +2,7 @@
 
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ParseArgsConfig } from 'node:util';
 
@@ -29,6 +30,7 @@ import { renderNoteDetail, renderNoteList } from '../server/render.ts';
 import { VERSION } from '../server/version.ts';
 import { CliError, createClient, needToken, resolveTarget } from './client.ts';
 import type { Client } from './client.ts';
+import { describeGateway, initGateway } from './gateway.ts';
 import { describeInit, initSkills } from './init.ts';
 import type { InitAgent } from './init.ts';
 
@@ -108,7 +110,7 @@ function label(note: Note): string {
 }
 
 function siteLine(site: Site): string {
-  return `${site.name}  ${site.id}  ${site.mode}  capture ${site.capture}  ${site.origins.join(' ')}${site.repo ? `  repo ${site.repo}` : ''}`;
+  return `${site.name}  ${site.id}  ${site.mode}  access ${site.access}  capture ${site.capture}  ${site.origins.join(' ')}${site.repo ? `  repo ${site.repo}` : ''}`;
 }
 
 function query(params: Record<string, string | null | undefined>): string {
@@ -266,13 +268,14 @@ const COMMANDS: Record<string, Command> = {
   },
 
   'site add': {
-    usage: 'pinshift site add <name> --origin <origin> [--origin <origin>]... [--repo <path>] [--mode staging|production] [--capture element|off]',
+    usage: 'pinshift site add <name> --origin <origin> [--origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off]',
     summary: 'Register a site to review.',
-    options: { origin: { type: 'string', multiple: true }, repo: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' } },
+    options: { origin: { type: 'string', multiple: true }, repo: { type: 'string' }, access: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' } },
     help: [
       '  --origin <origin>         An origin the overlay may call from, for example https://staging.example.com. One leading wildcard label is allowed: https://*.example.pages.dev.',
       '  --repo <path>             Local checkout the site is built from, for commit lookups.',
-      '  --mode <mode>             staging (default) or production. On a production site nothing reaches an agent until the reviewer confirms it on the service.',
+      '  --access <how>            login: signed-in people get the overlay through the site\'s own gateway (see `pinshift gateway init --help`). link: a secret review link opens it. Default login, or link when every origin is on this machine.',
+      '  --mode <mode>             staging (default) or production: the overlay marks the page as live, takes no screenshots by itself, and what comes through a review link waits until the reviewer confirms it.',
       '  --capture <mode>          element or off. Default element on staging, off on production.',
     ],
     async run(ctx) {
@@ -283,17 +286,19 @@ const COMMANDS: Record<string, Command> = {
         name,
         origins,
         repo: str(ctx.values, 'repo'),
+        ...(str(ctx.values, 'access') ? { access: str(ctx.values, 'access') } : {}),
         ...(str(ctx.values, 'mode') ? { mode: str(ctx.values, 'mode') } : {}),
         ...(str(ctx.values, 'capture') ? { capture: str(ctx.values, 'capture') } : {}),
       });
-      show(ctx, result, `Added the site ${result.site.name} (${result.site.id}, ${result.site.mode}).\nPut this tag on its pages:\n${result.script_tag}`);
+      const next = result.site.access === 'login' ? `Signed-in reviewers get the overlay through a gateway on the site. For a site behind Cloudflare: \`pinshift gateway init --help\`.${result.script_tag.includes('src="/') ? '' : ` On this machine it is reviewed by link and needs this tag, in development only:\n${result.script_tag}`}` : `Put this tag on its pages:\n${result.script_tag}`;
+      show(ctx, result, `Added the site ${result.site.name} (${result.site.id}, ${result.site.mode}, access ${result.site.access}).\n${next}`);
     },
   },
 
   'site set': {
-    usage: 'pinshift site set <name|id> [--add-origin <origin>]... [--remove-origin <origin>]... [--repo <path>] [--mode staging|production] [--capture element|off] [--name <new name>]',
+    usage: 'pinshift site set <name|id> [--add-origin <origin>]... [--remove-origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off] [--name <new name>]',
     summary: 'Change a site.',
-    options: { 'add-origin': { type: 'string', multiple: true }, 'remove-origin': { type: 'string', multiple: true }, repo: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' }, name: { type: 'string' } },
+    options: { 'add-origin': { type: 'string', multiple: true }, 'remove-origin': { type: 'string', multiple: true }, repo: { type: 'string' }, access: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' }, name: { type: 'string' } },
     async run(ctx) {
       const which = one(ctx.args, 'which site', COMMANDS['site set']!.usage);
       const client = admin(ctx.io);
@@ -303,7 +308,7 @@ const COMMANDS: Record<string, Command> = {
       const add = list(ctx.values, 'add-origin');
       const remove = new Set(list(ctx.values, 'remove-origin'));
       if (add.length || remove.size) patch.origins = [...new Set([...site.origins, ...add])].filter((o) => !remove.has(o));
-      for (const key of ['repo', 'mode', 'capture', 'name']) if (str(ctx.values, key)) patch[key] = str(ctx.values, key);
+      for (const key of ['repo', 'access', 'mode', 'capture', 'name']) if (str(ctx.values, key)) patch[key] = str(ctx.values, key);
       if (Object.keys(patch).length === 0) throw new CliError('Nothing to change. Give at least one option, see `pinshift site set --help`.');
       const result = await client.call<SiteResponse>('PATCH', `/api/sites/${encodeURIComponent(site.id)}`, patch);
       show(ctx, result, `Changed the site: ${siteLine(result.site)}`);
@@ -320,10 +325,10 @@ const COMMANDS: Record<string, Command> = {
   },
 
   'token create': {
-    usage: 'pinshift token create --kind reviewer|agent|admin --name <name> [--site <id|name>]',
+    usage: 'pinshift token create --kind gateway|agent|reviewer|admin --name <name> [--site <id|name>]',
     summary: 'Make a token. Its secret is shown once.',
     options: { kind: { type: 'string' }, name: { type: 'string' }, site: { type: 'string' } },
-    help: ['  --kind <kind>             reviewer (one site, for the overlay), agent (lists and works on notes) or admin.', '  --name <name>             What the token is for.', '  --site <id|name>          The site of a reviewer token. Also limits an agent token to one site.'],
+    help: ['  --kind <kind>             gateway (held by a site, passes on what its signed-in reviewers do), agent (lists and works on notes), reviewer (one site, for the overlay) or admin.', '  --name <name>             What the token is for.', '  --site <id|name>          The site of a reviewer token. Also limits an agent or gateway token to one site.'],
     async run(ctx) {
       const kind = str(ctx.values, 'kind');
       const name = str(ctx.values, 'name');
@@ -352,6 +357,30 @@ const COMMANDS: Record<string, Command> = {
     },
   },
 
+  'gateway init': {
+    usage: 'pinshift gateway init <dir> --host <host>=<site> [--host <host>=<site>]... --team <team> --aud <tag> [--vpc-service <id>] [--front]',
+    summary: 'Write a Cloudflare Worker that lets signed-in people review a site.',
+    options: { host: { type: 'string', multiple: true }, team: { type: 'string' }, aud: { type: 'string' }, 'vpc-service': { type: 'string' }, name: { type: 'string' }, front: { type: 'boolean' } },
+    help: [
+      '  --host <host>=<site>      A host name of the site and the pinshift site (id or name) it belongs to.',
+      '  --team <team>             Your Cloudflare Access team: acme for acme.cloudflareaccess.com.',
+      '  --aud <tag>               The audience tag of the Access application that covers /_pinshift on those hosts.',
+      '  --vpc-service <id>        The Workers VPC service that reaches pinshift through a Cloudflare Tunnel. Fill it in later when it does not exist yet.',
+      '  --front                   Put the Worker on a route in front of the hosts, so the site itself needs no change. Without it the site\'s own Worker calls it through a service binding.',
+      '  --name <name>             Name of the Worker. Default pinshift-gateway.',
+      'It writes worker.js and wrangler.jsonc. Run it again after an update of pinshift: worker.js is replaced, a wrangler.jsonc that is there is kept.',
+    ],
+    async run(ctx) {
+      const dir = one(ctx.args, 'the directory to write to', COMMANDS['gateway init']!.usage);
+      const team = str(ctx.values, 'team');
+      const aud = str(ctx.values, 'aud');
+      const hosts = list(ctx.values, 'host');
+      if (!team || !aud || hosts.length === 0) throw new CliError(`Give --host, --team and --aud. Usage: ${COMMANDS['gateway init']!.usage}`);
+      const result = initGateway({ dir: resolve(ctx.io.cwd, dir), hosts, team, aud, vpcService: str(ctx.values, 'vpc-service') ?? null, front: ctx.values.front === true, name: str(ctx.values, 'name') ?? 'pinshift-gateway' });
+      show(ctx, result, describeGateway(result));
+    },
+  },
+
   link: {
     usage: 'pinshift link <site> [--url <page url>] [--reviewer <name>]',
     summary: 'Make a review link that is not tied to a session.',
@@ -364,7 +393,7 @@ const COMMANDS: Record<string, Command> = {
         ...(str(ctx.values, 'url') ? { url: str(ctx.values, 'url') } : {}),
         ...(str(ctx.values, 'reviewer') ? { reviewer: str(ctx.values, 'reviewer') } : {}),
       });
-      show(ctx, result, `${result.review_link}\nOpen it in a browser to review ${result.site.name}. It is a secret: whoever has it can write notes on this site.`);
+      show(ctx, result, `${result.review_link}\nOpen it in a browser to review ${result.site.name}. ${result.site.access === 'login' ? 'It asks for the sign-in of the site and holds no secret.' : 'It is a secret: whoever has it can write notes on this site.'}`);
     },
   },
 
@@ -399,9 +428,9 @@ const COMMANDS: Record<string, Command> = {
         result,
         [
           `Attached ${formatSession(result.binding.session)} to the site ${result.site.name} (${result.site.mode}).`,
-          `Review link, for the reviewer only: ${result.review_link}`,
-          'Notes sent through it come to this session.',
-          `If the site does not load the overlay yet, it needs this tag: ${result.script_tag}`,
+          ...(result.site.access === 'login'
+            ? [`Review address: ${result.review_link}`, 'It asks for the sign-in of the site, once per browser. After that the overlay is on every page. Notes come to the session that attached last, unless the reviewer picks another.']
+            : [`Review link, for the reviewer only: ${result.review_link}`, 'Notes sent through it come to this session.', `If the site does not load the overlay yet, it needs this tag: ${result.script_tag}`]),
         ].join('\n'),
       );
     },
