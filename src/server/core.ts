@@ -85,6 +85,8 @@ export interface ConfirmResult {
 
 /** How long after its last wait a session still counts as listening: long enough for a watcher to ask again. */
 const LISTEN_GRACE_MS = 20_000;
+/** A session that has not called the service for this long is no longer offered to reviewers. */
+const QUIET_AFTER_MS = 14 * 24 * 3600 * 1000;
 
 const ALL_STATUSES: readonly NoteStatus[] = ['draft', 'open', 'claimed', 'fixed', 'accepted', 'dropped'];
 const STAGING_TOKEN_MS = 30 * 24 * 3600 * 1000;
@@ -352,11 +354,20 @@ export class Core {
     return binding && binding.site_id === site.id ? binding : null;
   }
 
+  /**
+   * The sessions a reviewer is offered for a site: only ones that attached themselves to it, and of
+   * those only the ones still heard from. `keep` is the session of the review link, which stays.
+   */
+  private offered(siteId: string, keep: Binding | null = null): Binding[] {
+    const since = Date.now() - QUIET_AFTER_MS;
+    return this.store.listBindings(siteId).filter((b) => b.id === keep?.id || Date.parse(b.last_seen_at) >= since);
+  }
+
   /** Picks the session, in the documented order. `linked` is the binding of the review link, when there is one. */
   private async route(site: Site, explicit: SessionRef | null, linked: Binding | null, build: string | null): Promise<{ target: SessionRef | null; routed_by: Round['routed_by'] }> {
     if (explicit) return { target: explicit, routed_by: 'reviewer' };
     if (linked) return { target: linked.session, routed_by: 'link' };
-    const bindings = this.store.listBindings(site.id);
+    const bindings = this.offered(site.id);
     if (build) {
       const byCommit = bindings.find((b) => sameCommit(b.commit, build));
       if (byCommit) return { target: byCommit.session, routed_by: 'commit' };
@@ -394,8 +405,9 @@ export class Core {
     const drafts = this.seesDrafts(auth, false);
     const statuses = ALL_STATUSES.filter((s) => s !== 'dropped' && (drafts || s !== 'draft'));
     const notes = await Promise.all(this.store.listNotes({ site_id: site.id, statuses }).map((n) => this.view(n, site, auth, build, false)));
-    const bindings = this.store.listBindings(site.id);
-    const routed = await this.route(site, null, this.bindingOfAuth(auth, site), build);
+    const linkedHere = this.bindingOfAuth(auth, site);
+    const bindings = this.offered(site.id, linkedHere);
+    const routed = await this.route(site, null, linkedHere, build);
     let confirmUrl: string | null = null;
     if (auth.token.reviewer_session_id) {
       const open = this.store.findOpenConfirmation(auth.token.reviewer_session_id, site.id);
@@ -1128,9 +1140,9 @@ export class Core {
   async confirmView(id: string, cookie: string | null): Promise<ConfirmView> {
     const { confirmation, site, sessionId, reviewer } = this.confirmationFor(id, cookie);
     const items = confirmation.status === 'open' ? this.confirmItems(confirmation) : [];
-    const bindings = this.store.listBindings(site.id);
     const grant = this.store.getGrant(sessionId, site.id);
     const linked = grant?.binding_id ? this.store.getBinding(grant.binding_id) : null;
+    const bindings = this.offered(site.id, linked && linked.site_id === site.id ? linked : null);
     const sends = items.filter((i) => i.pending.kind === 'send').map((i) => i.note);
     const routed = await this.route(site, confirmation.target, linked && linked.site_id === site.id ? linked : null, this.buildOf(sends));
     // Only a session attached to the site can be preselected: the list below offers nothing else.
