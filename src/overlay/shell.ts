@@ -10,6 +10,7 @@ const TOOLS: Array<[Mode, IconName, string, string]> = [
   ['tweak', 'tweak', 'Tweak', 'T'],
   ['move', 'move', 'Move', 'M'],
   ['region', 'region', 'Region', 'R'],
+  ['screen', 'screen', 'Screen', 'S'],
   ['browse', 'browse', 'Browse', 'B'],
 ];
 
@@ -19,6 +20,7 @@ export const TOOL_HINT: Record<Mode, string> = {
   tweak: 'Click an element to change its spacing, type, colours or words.',
   move: 'Click an element, then drag it or pull a handle.',
   region: 'Drag a box around the area.',
+  screen: '',
 };
 
 export interface Shell {

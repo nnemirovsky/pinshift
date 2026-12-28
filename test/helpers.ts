@@ -21,7 +21,7 @@ export function noteInput(overrides: Partial<NoteInput> & { build?: string | nul
   return {
     kind: 'fix',
     comment: 'The button label is cut off',
-    page: { url: `${ORIGIN}${pagePath}`, path: pagePath, title: 'Pricing', viewport: { w: 1280, h: 800, dpr: 2 }, user_agent: 'test', build: build ?? null },
+    page: { url: `${ORIGIN}${pagePath}`, path: pagePath, title: 'Pricing', viewport: { w: 1280, h: 800, dpr: 2 }, scroll: { x: 0, y: 0 }, user_agent: 'test', build: build ?? null },
     anchor: {
       test_id: 'buy-button',
       css: 'main > section.plans button.buy',

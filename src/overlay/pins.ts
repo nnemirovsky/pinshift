@@ -4,6 +4,7 @@ import type { Note } from '../shared/types.ts';
 import { resolveAnchor } from './anchor.ts';
 import { pinFace, statusText, type Ctx } from './ctx.ts';
 import { h, viewport } from './dom.ts';
+import { screenOf } from './picker.ts';
 
 interface Placed {
   note: Note;
@@ -78,15 +79,22 @@ export function createPins(ctx: Ctx, layer: HTMLElement): Pins {
         x = p.note.anchor.rect.x + p.note.anchor.rect.w - 12 - window.scrollX;
         y = p.note.anchor.rect.y - 14 - window.scrollY;
       } else {
-        p.node.style.display = 'none';
-        continue;
+        // A note about a whole screen: its pin sits in the corner of that screen, inside it.
+        const screen = screenOf(p.note);
+        if (!screen) {
+          p.node.style.display = 'none';
+          continue;
+        }
+        x = Math.min(screen.x + screen.w - window.scrollX, viewport().w) - 44;
+        y = screen.y + 14 - window.scrollY;
       }
       // Notes on the same element fan out to the left instead of covering each other.
       while (taken.some(([tx, ty]) => Math.abs(tx - x) < 30 && Math.abs(ty - y) < 20)) x -= 34;
       taken.push([x, y]);
       const off = y < -40 || y > viewport().h + 10 || x < -60 || x > viewport().w + 10;
       p.node.style.display = off ? 'none' : '';
-      p.node.style.left = `${Math.max(2, x)}px`;
+      // A pin on something that reaches the edge of the window stays whole.
+      p.node.style.left = `${Math.max(2, Math.min(x, viewport().w - (p.node.offsetWidth || 46) - 4))}px`;
       p.node.style.top = `${y}px`;
       p.node.firstElementChild?.classList.toggle('lost', !!p.note.anchor && !p.el?.isConnected);
     }

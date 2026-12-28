@@ -20,7 +20,7 @@ function note(id: string, seq: number, site: string, path: string, round: string
     status: 'open',
     kind: 'change',
     comment,
-    page: { url: `https://x.example${path}`, path, title: 'SECRET page title', viewport: { w: 1, h: 1, dpr: 1 }, user_agent: '', build: null },
+    page: { url: `https://x.example${path}`, path, title: 'SECRET page title', viewport: { w: 1, h: 1, dpr: 1 }, scroll: { x: 0, y: 0 }, user_agent: '', build: null },
     anchor: null,
     also: [],
     region: { x: 0, y: 0, w: 1, h: 1 },

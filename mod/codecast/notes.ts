@@ -254,6 +254,11 @@ export function detailOf(note: Json, ref: string): NoteDetail {
     add("CSS path", anchor.css, 600);
   } else if (note.region) {
     add("Area", `${Number(note.region.w) || 0}x${Number(note.region.h) || 0} at ${Number(note.region.x) || 0},${Number(note.region.y) || 0}`);
+  } else {
+    // No element and no box: the note is about the whole screen the reviewer had in view.
+    const view = note.page?.viewport as Json | undefined;
+    const scroll = note.page?.scroll as Json | undefined;
+    add("Whole screen", `${Number(view?.w) || 0}x${Number(view?.h) || 0}, scrolled to ${Number(scroll?.x) || 0},${Number(scroll?.y) || 0}`);
   }
   const viewport = note.page?.viewport as Json | undefined;
   const shots: Array<{ label: string; url: string }> = [];

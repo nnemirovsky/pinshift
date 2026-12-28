@@ -58,7 +58,14 @@ const center = async (page, selector) => {
   await page.locator('.pin.draft').nth(1).waitFor();
   await page.locator('[aria-label="New note"]').waitFor({ state: 'detached' });
 
-  await page.keyboard.press('b');
+  await page.keyboard.press('s');
+  await page.locator('.slip textarea').fill('Three cards, a banner and a table before any action. Too much for one screen: what can move below the fold?');
+  await quiet(page);
+  await page.screenshot({ path: `${out}screen.png` });
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await page.locator('.pin.draft').nth(2).waitFor();
+  await page.locator('[aria-label="New note"]').waitFor({ state: 'detached' });
+
   await page.keyboard.press('n');
   await quiet(page);
   await page.screenshot({ path: `${out}notes.png` });

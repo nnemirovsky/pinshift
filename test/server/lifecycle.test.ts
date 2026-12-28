@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';
 
 import { LIMITS } from '../../src/shared/api.ts';
 import type { ApiError, ListNotesResponse, MessageResponse, NoteResponse } from '../../src/shared/api.ts';
+import { renderNoteDetail } from '../../src/server/render.ts';
 import { startTestService } from '../../src/server/testing.ts';
 import type { TestService } from '../../src/server/testing.ts';
 import { draft, noteInput, sendRound } from '../helpers.ts';
@@ -202,9 +203,6 @@ test('limits are enforced with a sentence that says what to do', async () => {
   const empty = await s.api('POST', '/api/notes', { token: s.reviewerToken, body: noteInput({ comment: '' }) });
   assert.equal(empty.status, 400, 'a note has to ask for something');
 
-  const nowhere = await s.api('POST', '/api/notes', { token: s.reviewerToken, body: noteInput({ anchor: null }) });
-  assert.equal(nowhere.status, 400, 'a note has to point at something');
-
   const tooManyStyles = await s.api('POST', '/api/notes', {
     token: s.reviewerToken,
     body: noteInput({ style_edits: Array.from({ length: LIMITS.style_edits + 1 }, () => ({ target: 'a', property: 'color', from: 'red', to: 'blue', computed: null, locked: false, rule: null })) }),
@@ -222,4 +220,36 @@ test('limits are enforced with a sentence that says what to do', async () => {
   const id = (notes[0] as { id: string }).id;
   const longReply = await s.api('POST', `/api/notes/${id}/reply`, { token: s.agentToken, headers: A, body: { body: 'y'.repeat(LIMITS.message_chars + 1) } });
   assert.equal(longReply.status, 400);
+});
+
+test('a note about the whole screen needs no element, only words and the size of that screen', async () => {
+  const base = noteInput();
+  const screen = { ...base, anchor: null, region: null, comment: 'This screen feels crowded', page: { ...base.page, scroll: { x: 0, y: 1400 } } };
+  const made = await s.api<NoteResponse>('POST', '/api/notes', { token: s.reviewerToken, body: { site: s.site.id, ...screen } });
+  assert.equal(made.status, 201);
+  assert.equal(made.json.note.anchor, null);
+  assert.equal(made.json.note.region, null);
+  assert.deepEqual(made.json.note.page.scroll, { x: 0, y: 1400 });
+
+  const text = renderNoteDetail(made.json.note, s.site);
+  assert.match(text, /Whole screen: .* 1280x800 at \(0, 1400\) on the page/);
+  assert.match(text, /scrolled 1400px down/);
+  assert.doesNotMatch(text, /Element:|Region the reviewer drew/);
+
+  const silent = await s.api('POST', '/api/notes', { token: s.reviewerToken, body: { site: s.site.id, ...screen, comment: '  ' } });
+  assert.equal(silent.status, 400);
+  assert.match(message(silent.json), /whole screen needs a comment/);
+
+  const withEdit = await s.api('POST', '/api/notes', { token: s.reviewerToken, body: { site: s.site.id, ...screen, text_edit: { attr: null, from: 'Buy now', to: 'Buy' } } });
+  assert.equal(withEdit.status, 400);
+  assert.match(message(withEdit.json), /cannot carry element changes/);
+
+  const noSize = await s.api('POST', '/api/notes', { token: s.reviewerToken, body: { site: s.site.id, ...screen, page: { ...screen.page, viewport: { w: 0, h: 0, dpr: 1 } } } });
+  assert.equal(noSize.status, 400);
+
+  // An overlay from before `scroll` existed still works: the top of the page is assumed.
+  const { scroll: _scroll, ...oldPage } = base.page;
+  const old = await s.api<NoteResponse>('POST', '/api/notes', { token: s.reviewerToken, body: { site: s.site.id, ...base, page: oldPage } });
+  assert.equal(old.status, 201);
+  assert.deepEqual(old.json.note.page.scroll, { x: 0, y: 0 });
 });

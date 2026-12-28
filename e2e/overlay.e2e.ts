@@ -307,7 +307,42 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
         await page.getByRole('button', { name: 'Add note' }).click();
         await page.locator('.pin.draft').nth(2).waitFor();
 
+        // Screen: a note about everything in view. Nothing to pick, and the page stays free to scroll.
+        await page.keyboard.press('s');
+        await page.locator('[aria-label="New note"]').waitFor();
+        assert.match((await page.locator('.slip .anchor').textContent()) ?? '', /this screen/);
+        const down = await page.evaluate(() => {
+          document.body.style.minHeight = '2400px';
+          window.scrollTo(0, 300);
+          return Math.round(window.scrollY);
+        });
+        assert.equal(down, 300);
+        await page.locator('.slip textarea').fill('Too much going on above the fold.');
+        await page.getByRole('button', { name: 'Add note' }).click();
+        await page.locator('.pin.draft').nth(3).waitFor();
+        assert.equal(await page.locator('.dock [aria-pressed="true"]').first().textContent(), 'BrowseB', 'the tool is done after one note');
+
         let notes = await r.notes();
+        const screen = notes.find((n) => !n.anchor && !n.region);
+        assert.ok(screen, 'a note with no element and no box');
+        assert.deepEqual(screen.page.scroll, { x: 0, y: down }, 'it knows which screen that was');
+        assert.equal(screen.page.viewport.w, 1280);
+        // Its thread brings that screen back.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        // The pin stays in the corner of that screen, so it moved down with the page.
+        await page.waitForFunction(() => Math.round(window.scrollY) === 0);
+        const corner = page.locator('[aria-label^="Note 4,"]');
+        await page.waitForFunction((el) => !!el && Math.abs(el.getBoundingClientRect().top - 314) < 3, await corner.elementHandle());
+        await page.keyboard.press('n');
+        await page.locator('.panel .note', { hasText: 'Too much going on' }).click();
+        await page.waitForFunction((y) => Math.round(window.scrollY) === y, down);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('n');
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await r.service.api('DELETE', `/api/notes/${screen.id}`, { token: r.service.reviewerToken });
+        await page.locator('.pin.draft').nth(3).waitFor({ state: 'detached' });
+
+        notes = await r.notes();
         assert.equal(notes.length, 3);
         const tweak = notes.find((n) => n.style_edits.length > 0);
         const move = notes.find((n) => n.layout_edit);

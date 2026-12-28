@@ -230,6 +230,12 @@ export interface PendingRow extends PendingItem {
   note_id: string;
 }
 
+/** The page of a note. Notes written before `scroll` existed get the top of the page. */
+function pageOf(value: unknown): Note['page'] {
+  const page = json<Partial<Note['page']>>(value, {});
+  return { url: '', path: '', title: '', viewport: { w: 0, h: 0, dpr: 1 }, scroll: { x: 0, y: 0 }, user_agent: '', build: null, ...page };
+}
+
 function json<T>(value: unknown, fallback: T): T {
   if (typeof value !== 'string' || value === '') return fallback;
   return JSON.parse(value) as T;
@@ -610,7 +616,7 @@ export class Store {
       status: row.status as NoteStatus,
       kind: row.kind as Note['kind'],
       comment: row.comment as string,
-      page: json<Note['page']>(row.page, { url: '', path: '', title: '', viewport: { w: 0, h: 0, dpr: 1 }, user_agent: '', build: null }),
+      page: pageOf(row.page),
       anchor: json<Note['anchor']>(row.anchor, null),
       also: json<Note['also']>(row.also, []),
       region: json<Note['region']>(row.region, null),

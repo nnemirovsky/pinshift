@@ -61,6 +61,7 @@ svg{flex:none;display:block}
 .paper .grabber{background:#B9BAB3}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tiles button{height:64px;border-radius:12px;border:0;background:var(--ink2);color:var(--onink);font:500 13px var(--ui);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.tiles button:last-child:nth-child(3n+1){grid-column:1/-1}
 .tiles button[aria-pressed="true"]{background:var(--paper);color:var(--text);font-weight:650}
 .sheet .send{height:52px;border-radius:12px;border:0;background:var(--pin);color:#fff;font:650 15px var(--ui);display:flex;align-items:center;justify-content:center;gap:8px}
 .sheet .send:disabled{background:var(--ink2);color:var(--onink2);opacity:1}

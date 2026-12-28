@@ -274,6 +274,17 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
         composer?.close();
         composer = openComposer(ctx, { el, region: null, onClose: () => (composer = null) });
       });
+    } else if (mode === 'screen') {
+      // Nothing to pick: the note is about what is in view. The page stays free to scroll while it is written.
+      composer = openComposer(ctx, {
+        el: null,
+        region: null,
+        screen: true,
+        onClose: () => {
+          composer = null;
+          if (store.state.mode === 'screen') store.set({ mode: 'browse' });
+        },
+      });
     } else if (mode === 'region') {
       tool = pickRegion(ctx, (region) => {
         composer?.close();
@@ -401,7 +412,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     if (changed.has('mode') || shown || changed.has('expired')) startTool(state.mode);
     if (changed.has('path')) {
       closeTool();
-      startTool(state.mode);
+      startTool(store.state.mode);
     }
     if (changed.has('notesOpen') || changed.has('view')) {
       if (state.notesOpen && state.view === 'open' && !panel) panel = openPanel(ctx, () => ((panel = null), store.set({ notesOpen: false })));
@@ -482,7 +493,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
         return;
       }
       if (state.view !== 'open' || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
-      const mode = ({ c: 'comment', t: 'tweak', m: 'move', r: 'region', b: 'browse' } as Record<string, Mode>)[e.key.toLowerCase()];
+      const mode = ({ c: 'comment', t: 'tweak', m: 'move', r: 'region', s: 'screen', b: 'browse' } as Record<string, Mode>)[e.key.toLowerCase()];
       if (mode) actions.setMode(mode);
       else if (e.key.toLowerCase() === 'n') store.set({ notesOpen: !state.notesOpen, thread: null });
       else return;

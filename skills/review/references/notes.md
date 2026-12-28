@@ -87,6 +87,14 @@ Each group names the element it applies to and, when the overlay could find it, 
 
 "Region the reviewer drew: 600x180 at (40, 900) on the page" is a rectangle on the whole page, measured from its top left. The note is about what is inside it. The screenshot shows it best.
 
+## Whole screen notes
+
+"Whole screen: ... 1280x720 at (0, 1400) on the page" is an overview note. The reviewer chose no element and drew no box: the note is about everything they had in view, which is the part of the page that box describes (the window size, and how far the page was scrolled). Such a note has no anchors, no exact changes and often says something broad, like "this section feels cramped".
+
+- Open the page at that window size and scroll to that offset to see what they saw. The `viewport` screenshot, when there is one, shows it directly.
+- Decide which elements the comment is about before editing. When it could mean several things, ask with `pinshift_reply` and do not guess.
+- Resolve it with a summary that names what changed, because the reviewer has no single element to check.
+
 ## Screenshots
 
 Each has a role, a size and an address. `element` is the element as it was, before any change. `after` is the same element with the reviewer's preview applied, so the pair shows what they want. `viewport` is what the reviewer had on screen. The address is unguessable and needs no token. Fetch and look at the picture when the comment refers to how something looks.

@@ -1,7 +1,7 @@
 // Choosing things on the page. While a tool is active a transparent catcher takes the pointer, so a
 // click never reaches the site's own buttons and links.
 
-import type { Rect } from '../shared/types.ts';
+import type { Note, Rect } from '../shared/types.ts';
 import { describe, isOurs, stableClasses, testIdOf } from './anchor.ts';
 import { mark, type Ctx } from './ctx.ts';
 import { h } from './dom.ts';
@@ -116,4 +116,16 @@ export function pickRegion(ctx: Ctx, onDone: (region: Rect) => void): Tool {
 /** A page-coordinate rect as the viewport sees it now. */
 export function regionRect(region: Rect): DOMRect {
   return new DOMRect(region.x - window.scrollX, region.y - window.scrollY, region.w, region.h);
+}
+
+/** The part of the page a note about the whole screen covers, in page coordinates. Null for any other note. */
+export function screenOf(note: Pick<Note, 'anchor' | 'region' | 'page'>): Rect | null {
+  if (note.anchor || note.region) return null;
+  const { scroll, viewport } = note.page;
+  return viewport.w > 0 && viewport.h > 0 ? { x: scroll?.x ?? 0, y: scroll?.y ?? 0, w: viewport.w, h: viewport.h } : null;
+}
+
+/** A frame just inside `rect`, so the outline of a whole screen is not drawn off its edges. */
+export function inset(rect: DOMRect, by = 8): DOMRect {
+  return new DOMRect(rect.x + by, rect.y + by, Math.max(0, rect.width - 2 * by), Math.max(0, rect.height - 2 * by));
 }

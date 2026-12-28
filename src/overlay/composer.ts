@@ -3,15 +3,17 @@
 import type { Anchor, LayoutEdit, Note, NoteInput, NoteKind, Rect, StyleEdit, TextEdit } from '../shared/types.ts';
 import { LIMITS } from '../shared/api.ts';
 import { buildAnchor, describe } from './anchor.ts';
-import { captureElement } from './capture.ts';
+import { canCaptureScreen, captureElement, captureScreen, type Shot } from './capture.ts';
 import { KIND_LABEL, editLines, ic, mark, place, type Ctx, type ShotPlan } from './ctx.ts';
-import { h } from './dom.ts';
-import { regionRect } from './picker.ts';
+import { h, viewport } from './dom.ts';
+import { inset, regionRect, screenOf } from './picker.ts';
 import { pageContext } from './state.ts';
 
 export interface ComposerTarget {
   el: Element | null;
   region: Rect | null;
+  /** A note about everything in view, with no element and no box. */
+  screen?: boolean;
   /** Edits a tool already collected (Tweak, Move). */
   text_edit?: TextEdit | null;
   style_edits?: StyleEdit[];
@@ -42,18 +44,28 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
   let wantShot = !!el && store.state.boot?.site.capture === 'element';
   let closed = false;
 
-  const rectOf = () => (el?.isConnected ? el.getBoundingClientRect() : target.region ? regionRect(target.region) : null);
+  // A new note about the screen covers whatever is in view when it is added. A saved one keeps the screen it had.
+  const savedScreen = existing ? screenOf(existing) : null;
+  const screen = !!target.screen || !!savedScreen;
+  let screenShot: { shot: Shot; page: ReturnType<typeof pageContext> } | null = null;
+
+  const rectOf = () => {
+    if (el?.isConnected) return el.getBoundingClientRect();
+    if (target.region) return regionRect(target.region);
+    if (savedScreen) return inset(regionRect(savedScreen));
+    return screen ? inset(new DOMRect(0, 0, viewport().w, viewport().h)) : null;
+  };
   let unmark = mark(ctx, rectOf);
 
   const anchorLine = h('span', { class: 'anchor' });
   const alsoLine = h('div', { class: 'hint', style: 'display:none' });
   const describeTarget = () => {
     const a: Pick<Anchor, 'tag' | 'classes' | 'test_id'> | null = el ? buildAnchor(el) : (existing?.anchor ?? null);
-    anchorLine.textContent = a ? describe(a) : target.region ? `area ${target.region.w} x ${target.region.h}` : 'this page';
+    anchorLine.textContent = a ? describe(a) : target.region ? `area ${target.region.w} x ${target.region.h}` : 'this screen';
   };
   describeTarget();
 
-  const text = h('textarea', { id: 'ps-note', maxlength: String(LIMITS.comment_chars), placeholder: target.style_edits?.length || target.layout_edit || target.text_edit ? 'Why, if it is not obvious' : '' }) as HTMLTextAreaElement;
+  const text = h('textarea', { id: 'ps-note', maxlength: String(LIMITS.comment_chars), placeholder: target.style_edits?.length || target.layout_edit || target.text_edit ? 'Why, if it is not obvious' : screen ? 'About everything on this screen' : '' }) as HTMLTextAreaElement;
   text.value = existing?.comment ?? '';
 
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Kind of note' });
@@ -68,6 +80,29 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
 
   const shotBtn = h('button', { type: 'button', class: 'toggle', 'aria-pressed': String(wantShot), onclick: () => ((wantShot = !wantShot), shotBtn.setAttribute('aria-pressed', String(wantShot))) }, ic('camera', 14), 'Element screenshot');
   const parentBtn = h('button', { type: 'button', class: 'btn small', onclick: () => el?.parentElement && el.parentElement !== document.body && api.retarget(el.parentElement) }, ic('up', 14), 'Parent');
+
+  // The real pixels of the tab, taken on the click, with pinshift out of the picture.
+  const screenBtn = h('button', { type: 'button', class: 'toggle', 'aria-pressed': 'false' }, ic('camera', 14), 'Screenshot of this screen');
+  screenBtn.addEventListener('click', async () => {
+    if (screenShot) {
+      screenShot = null;
+      screenBtn.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    const root = ctx.ui.getRootNode();
+    const host = root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+    const page = pageContext(ctx.config);
+    const shot = await captureScreen(null, () => {
+      if (host) host.style.visibility = 'hidden';
+      return () => {
+        if (host) host.style.visibility = '';
+      };
+    });
+    if (closed) return;
+    if (!shot) return void ctx.toast('No screenshot. The browser has to share this tab, not a window or a whole display.');
+    screenShot = { shot, page };
+    screenBtn.setAttribute('aria-pressed', 'true');
+  });
 
   const add = h('button', { type: 'button', class: 'btn ink grow2' }, existing ? 'Save note' : 'Add note') as HTMLButtonElement;
   const edits = editLines({ text_edit: target.text_edit ?? existing?.text_edit ?? null, style_edits: target.style_edits ?? existing?.style_edits ?? [], layout_edit: target.layout_edit ?? existing?.layout_edit ?? null });
@@ -90,10 +125,18 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
           !ctx.compact() ? h('span', { class: 'hint' }, 'Shift-click adds elements.') : null,
         )
       : null,
+    screen && !existing
+      ? h(
+          'div',
+          { class: 'row', style: 'flex-wrap:wrap' },
+          canCaptureScreen() && !ctx.compact() ? screenBtn : null,
+          h('span', { class: 'hint' }, live && canCaptureScreen() && !ctx.compact() ? 'Covers what is in view when you add it. A screenshot shows all of it, private data too.' : 'Covers what is in view when you add it. Scroll first if you need to.'),
+        )
+      : null,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn grow', onclick: () => api.close() }, 'Cancel'), add),
   );
   ctx.ui.append(slip);
-  place(ctx, slip, rectOf());
+  place(ctx, slip, screen ? null : rectOf());
   if (!ctx.compact()) text.focus();
 
   const drawAlso = () => {
@@ -119,7 +162,8 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
       const input: NoteInput = {
         kind,
         comment: comment || defaultComment(target),
-        page: pageContext(ctx.config),
+        // With a screenshot, the screen is the one in the picture, wherever the page is by now.
+        page: screenShot?.page ?? pageContext(ctx.config),
         anchor: el ? buildAnchor(el) : null,
         also: [...also.keys()].filter((e) => e.isConnected).slice(0, LIMITS.also).map(buildAnchor),
         region: target.region,
@@ -128,7 +172,12 @@ export function openComposer(ctx: Ctx, target: ComposerTarget): Composer {
         layout_edit: target.layout_edit ?? null,
       };
       const subject = el;
-      const shots: ShotPlan[] = subject && wantShot ? (target.shots?.() ?? [{ role: 'element', take: () => captureElement(subject) }]) : [];
+      const picture = screenShot?.shot;
+      const shots: ShotPlan[] = picture
+        ? [{ role: 'viewport', take: async () => picture }]
+        : subject && wantShot
+          ? (target.shots?.() ?? [{ role: 'element', take: () => captureElement(subject) }])
+          : [];
       const saved = await ctx.actions.createNote(input, shots);
       if (saved) finish(true);
     } finally {

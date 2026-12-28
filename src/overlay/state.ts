@@ -5,7 +5,7 @@ import type { Note, PageContext } from '../shared/types.ts';
 import { BUILD_META_NAME } from '../shared/types.ts';
 
 export type View = 'hidden' | 'puck' | 'open';
-export type Mode = 'browse' | 'comment' | 'tweak' | 'move' | 'region';
+export type Mode = 'browse' | 'comment' | 'tweak' | 'move' | 'region' | 'screen';
 
 export interface Config {
   /** Origin of the pinshift service, no trailing slash. */
@@ -118,6 +118,7 @@ export function pageContext(config: Config): PageContext {
     path: currentPath(),
     title: document.title.slice(0, 300),
     viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 },
+    scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
     user_agent: navigator.userAgent.slice(0, 400),
     build: readBuild(config),
   };
