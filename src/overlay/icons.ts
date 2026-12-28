@@ -1,4 +1,5 @@
 // Stroke icons on a 24 grid. Markup written here, never page or reviewer text.
+// `mark` is the logo, the one filled shape: a pin cut across, its top half shifted (docs/img/logo.svg).
 
 export const ICONS = {
   comment: '<path d="M5 5h14v10h-9l-4 4v-4H5z"/>',
@@ -10,7 +11,7 @@ export const ICONS = {
   notes: '<path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01"/>',
   send: '<path d="M5 12l14-7-5 14-2.5-5.5z"/>',
   hide: '<path d="M4 4l16 16M9.6 9.7a3.4 3.4 0 0 0 4.700 4.700M6.700 6.800C4.800 8 3.400 9.900 2.600 12c1.500 3.800 5.100 6.500 9.400 6.500 1.500 0 2.900-.3 4.200-.9M10.300 5.700c.5-.1 1.100-.2 1.700-.2 4.300 0 7.900 2.700 9.400 6.500-.5 1.200-1.100 2.300-2 3.200"/>',
-  pin: '<circle cx="12" cy="8.5" r="5"/><path d="M12 13.5V21"/>',
+  mark: '<path fill="currentColor" stroke="none" d="M9.750 2.250h7.500a6 6 0 0 1 6 6v2.625H3.750V8.250a6 6 0 0 1 6-6Z"/><path fill="currentColor" stroke="none" d="M.750 13.125h19.500v2.625a6 6 0 0 1-6 6H1.875A1.125 1.125 0 0 1 .750 20.625Z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   checks: '<path d="M2.5 12.5l4 4L15 8M11.5 16.5l1 1 9-9.5"/>',
   down: '<path d="M6 9l6 6 6-6"/>',

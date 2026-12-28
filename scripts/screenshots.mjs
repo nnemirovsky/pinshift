@@ -1,4 +1,4 @@
-// Takes the pictures in docs/img from the real overlay on the demo page, and the plugin icon.
+// Takes the pictures in docs/img from the real overlay on the demo page. The logo pictures are scripts/brand.mjs.
 // Run: node scripts/build-overlay.mjs && node scripts/screenshots.mjs
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -90,20 +90,6 @@ const center = async (page, selector) => {
   await page.locator('.sheet').waitFor();
   await quiet(page);
   await page.screenshot({ path: `${out}phone.png` });
-  await page.context().close();
-}
-
-{
-  // The plugin icon: the handle as it sits on a page.
-  const page = await (await browser.newContext({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 })).newPage();
-  await page.setContent(`<body style="margin:0;background:#15161A"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-    <rect width="512" height="512" fill="#15161A"/>
-    <circle cx="256" cy="256" r="176" fill="#C8106E"/>
-    <circle cx="256" cy="256" r="176" fill="none" stroke="#FBFAF8" stroke-width="14"/>
-    <circle cx="256" cy="214" r="62" fill="none" stroke="#FBFAF8" stroke-width="26"/>
-    <path d="M256 276V372" stroke="#FBFAF8" stroke-width="26" stroke-linecap="round"/>
-  </svg></body>`);
-  await page.screenshot({ path: fileURLToPath(new URL('../.claude-plugin/icon.png', import.meta.url)) });
   await page.context().close();
 }
 
