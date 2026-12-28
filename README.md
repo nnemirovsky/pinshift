@@ -1,6 +1,6 @@
-<img src="docs/img/logo.svg" width="72" height="72" alt="">
-
-# pinshift
+<p align="center"><img src="docs/img/logo.svg" width="96" height="96" alt="pinshift logo"></p>
+<h1 align="center">pinshift</h1>
+<p align="center"><b>Mark up the live page. Your agent fixes it.</b></p>
 
 Review a deployed web UI in your own browser and hand the notes straight to the coding agent that can fix them.
 
