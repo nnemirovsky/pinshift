@@ -78,7 +78,7 @@ An agent needs the tools and the two skills.
 
 | Agent | Tools | Skills |
 |---|---|---|
-| Claude Code | the pinshift plugin (it starts `pinshift mcp`) | the plugin |
+| Claude Code | the pinshift plugin (it starts `pinshift mcp`): `claude plugin install pinshift --marketplace nnemirovsky/pinshift` | the plugin |
 | Codex and others that read skill files | `pinshift mcp` as a stdio MCP server, or the service's `/mcp` address | `pinshift init` copies them into `.claude/skills` and `.agents/skills` |
 | Agents that read skills over MCP | `pinshift mcp` or `/mcp` | served by the same server |
 | No MCP at all | the `pinshift` command | `pinshift init` |

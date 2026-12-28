@@ -2,30 +2,20 @@
 <h1 align="center">pinshift</h1>
 <p align="center"><b>Mark up the live page. Your agent fixes it.</b></p>
 
-Review a deployed web UI in your own browser and hand the notes straight to the coding agent that can fix them.
-
-Sign in once on your own site, and every page of it gets a small handle that nobody else sees. Pin a comment on a button, retype a heading, nudge a margin and watch it move, drag a card somewhere else. Send the lot. The notes land in the agent session that built the page, with enough about each element to find it in the code. When the agent reports a fix, the pin on your page turns green, and pinshift tells you whether the page you are looking at already has it.
+Your coding agent shipped the page. You open it, and the button is too narrow, the heading says the wrong thing and the card sits too low. With pinshift you fix that where you see it: click the button and say what you want, retype the heading, drag the card up. Press Send, and the notes land in the agent session that built the page, each with enough about its element to find it in the code.
 
 ![Tweaking a heading: the changes are a preview on the reviewer's screen](docs/img/tweak.png)
 
-It works in any browser, Safari and iPhone included, because the overlay is a script on the page and not a browser extension. It is self-hosted: one small Node service on your machine, and a gateway on your site.
+- **Point at it.** A note is pinned to an element and carries its text, its styles and a picture of it, so the agent knows which button you mean.
+- **Or just change it.** Retype text in place, try spacing, type and colours live, drag things to a new spot. The agent gets the exact before and after.
+- **Only you see it.** Sign in once on your own site and every page gets a small handle. Every other visitor gets the page exactly as it was.
+- **Nothing to install in the browser.** The overlay is a script on the page, made for Safari and a phone as much as for Chrome on a desktop.
+- **You see the fix arrive.** When the agent reports a fix, the pin on your page turns green, and pinshift tells you whether the page in front of you already has it.
+- **Yours to run.** One small Node service on your machine keeps the notes, and a gateway on your site lets you in. MIT licensed.
 
-## How it fits together
+It works with Claude Code, Codex, T3 Code, codecast and anything else that speaks MCP.
 
-```
- reviewer's browser        your site               pinshift service           coding agent
-+------------------+     +--------------------+     +-------------------+     +--------------------+
-| a page           | --> | /_pinshift gateway | --> | SQLite, HTTP, SSE | --> | T3 Code, codecast  |
-|  + overlay       | <-- | checks the sign-in | <-- | MCP at /mcp       | <-- | Claude Code, Codex |
-+------------------+     +--------------------+     +-------------------+     +--------------------+
-```
-
-- **The overlay** is one script. It draws inside a closed shadow root and changes nothing in the page for good. It is put on the page only for people who signed in as reviewers. Everybody else gets the page exactly as it was.
-- **The gateway** runs on the site, under `/_pinshift`. It checks who is signed in (Cloudflare Access, or the site's own login), and passes the overlay's calls on. The browser never talks to the service and never holds a key.
-- **The service** listens on your machine only. It stores notes and screenshots, routes each round to a session, and serves the agent side as MCP tools and as a command line.
-- **The agent** lists the notes, claims one, fixes it, and resolves it with a summary and a commit.
-
-## What a reviewer can do
+## What you can do on a page
 
 | Tool | What it makes |
 |---|---|
@@ -36,49 +26,87 @@ It works in any browser, Safari and iPhone included, because the overlay is a sc
 | Screen | An overview note about everything in view, with no element picked. It records which part of the page was on screen. |
 | Notes | Everything on this page or all pages, what waits to be sent, what waits to be checked. |
 
-Previews never write to the page's markup or inline styles. They are held animations and constructed stylesheets, so the site's own code keeps running untouched and everything is gone on reload.
-
-![A comment pinned to a button, with the element it points at outlined](docs/img/comment.png)
-
-![A note about the whole screen: the frame shows what it covers](docs/img/screen.png)
-
-Notes stay drafts until you send them. The Notes panel lists them and shows which agent session the round goes to.
-
-![The Notes panel: three drafts and the session they will be delivered to](docs/img/notes.png)
-
-When the agent resolves a note, its thread shows what was done and whether the page in front of you already has the change.
-
-![A fixed note: what the agent did, and whether this page has it yet](docs/img/thread.png)
+Notes stay drafts until you send them. Previews never write to the page's markup or inline styles. They are held animations and constructed stylesheets, so the site's own code keeps running untouched and everything is gone on reload.
 
 The overlay collapses to a small round handle that can be dragged anywhere, and hides completely with `Control+Shift+.` (configurable). On a phone the tools are a bottom sheet, and a two-finger double tap brings a hidden overlay back.
 
+<details>
+<summary>More screenshots</summary>
+
+A comment pinned to a button, with the element it points at outlined:
+
+![A comment pinned to a button, with the element it points at outlined](docs/img/comment.png)
+
+A note about the whole screen. The frame shows what it covers:
+
+![A note about the whole screen: the frame shows what it covers](docs/img/screen.png)
+
+The Notes panel, with three drafts and the session they will be delivered to:
+
+![The Notes panel: three drafts and the session they will be delivered to](docs/img/notes.png)
+
+A fixed note: what the agent did, and whether this page has it yet:
+
+![A fixed note: what the agent did, and whether this page has it yet](docs/img/thread.png)
+
+The tools as a bottom sheet on a phone:
+
 <img src="docs/img/phone.png" alt="The tools as a bottom sheet on a phone" width="320">
 
-## Quick start
+</details>
 
-Needs Node 22.18 or newer. This is the short way, with a site on your own machine. For a site on the web, see the next section.
+## Set it up
+
+### Let your agent do it
+
+Paste this into the coding agent that works on your site:
+
+```text
+Set up pinshift for this project: https://github.com/nnemirovsky/pinshift. Read its setup guide at https://raw.githubusercontent.com/nnemirovsky/pinshift/main/skills/setup/SKILL.md (the files it mentions are in the references folder next to it) and follow it: install the pinshift command, start or find the service, register this site, put the overlay on it, and wire yourself up so that review notes reach you. Go ahead with everything that stays on this machine. Ask me before you install a system service or touch my hosting, DNS or Cloudflare account.
+```
+
+The agent follows the setup guide in this repository. What stays on your machine it does by itself, and it asks before anything beyond it, such as a Cloudflare Access application for a site on the web.
+
+### Or by hand
+
+This is the short way, with a site on your own machine. Needs Node 22.18 or newer.
+
+**1. Install the command and start the service.**
 
 ```sh
 npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
 pinshift serve                                  # http://127.0.0.1:7467
-pinshift site add shop --origin http://localhost:3000 --repo .
 ```
 
 That installs the built package of the newest release. `npm install -g github:nnemirovsky/pinshift` does not work: for a global install npm builds a git package without its build tools. To install from a checkout, pack it first: `npm ci && npm pack && npm install -g ./pinshift-*.tgz`.
 
-`site add` prints the tag. Put it in the layout your pages share:
+**2. Register your site.**
+
+```sh
+pinshift site add shop --origin http://localhost:3000 --repo .
+```
+
+It prints a tag. Put it in the layout your pages share:
 
 ```html
 <script src="http://127.0.0.1:7467/pinshift.js" data-site="<site id>" async></script>
 ```
 
-Then, from the agent session that works on the site:
+**3. Connect your agent.** For Claude Code, one command adds this repository as a marketplace and installs the plugin from it:
+
+```sh
+claude plugin install pinshift --marketplace nnemirovsky/pinshift
+```
+
+Inside a session the same line works as `/plugin install pinshift --marketplace nnemirovsky/pinshift`. It needs Claude Code 2.1.292 or newer. On an older one, run `claude plugin marketplace add nnemirovsky/pinshift` and then `claude plugin install pinshift@pinshift`. For every other agent, see [Agents](#agents).
+
+**4. Review.** From the agent session that works on the site:
 
 ```sh
 pinshift attach shop --url http://localhost:3000/cart
 ```
 
-That prints a review link. Open it, leave notes, press Send. In the session:
+That prints a review link. Open it, leave notes, press Send. The agent then works through them:
 
 ```sh
 pinshift list
@@ -87,7 +115,7 @@ pinshift claim n_...
 pinshift resolve n_... -m "Made the button full width." --commit a41f9c2
 ```
 
-## On your site
+### A site on the web
 
 Sign in once at `https://example.com/_pinshift/`, and from then on every page of the site has the handle, in that browser. This works the same on staging and on a live site.
 
@@ -111,13 +139,28 @@ Not on Cloudflare, or the site has its own login? `import { createGateway } from
 
 When a site can do neither, there are **review links**: the page loads the overlay from the service, and a secret link turns it on. The reviewer's browser then has to reach the service itself, over https. See [skills/setup/references/production.md](skills/setup/references/production.md).
 
+## How it fits together
+
+```
+ reviewer's browser        your site               pinshift service           coding agent
++------------------+     +--------------------+     +-------------------+     +--------------------+
+| a page           | --> | /_pinshift gateway | --> | SQLite, HTTP, SSE | --> | T3 Code, codecast  |
+|  + overlay       | <-- | checks the sign-in | <-- | MCP at /mcp       | <-- | Claude Code, Codex |
++------------------+     +--------------------+     +-------------------+     +--------------------+
+```
+
+- **The overlay** is one script. It draws inside a closed shadow root and changes nothing in the page for good. It is put on the page only for people who signed in as reviewers. Everybody else gets the page exactly as it was.
+- **The gateway** runs on the site, under `/_pinshift`. It checks who is signed in (Cloudflare Access, or the site's own login), and passes the overlay's calls on. The browser never talks to the service and never holds a key.
+- **The service** listens on your machine only. It stores notes and screenshots, routes each round to a session, and serves the agent side as MCP tools and as a command line.
+- **The agent** lists the notes, claims one, fixes it, and resolves it with a summary and a commit.
+
 ## Agents
 
 The same eight operations exist as MCP tools (`pinshift_list`, `pinshift_get`, `pinshift_claim`, `pinshift_release`, `pinshift_reply`, `pinshift_resolve`, `pinshift_wait`, `pinshift_attach`) and as commands.
 
 | Agent | Setup |
 |---|---|
-| Claude Code | `claude plugin marketplace add nnemirovsky/pinshift`, then `claude plugin install pinshift@pinshift`. Brings the tools, two skills and the wake-up monitor. |
+| Claude Code | `claude plugin install pinshift --marketplace nnemirovsky/pinshift`. Brings the tools, two skills and the wake-up monitor. |
 | Codex and other agents that read skill files | `pinshift init` copies the skills into `.claude/skills` and `.agents/skills`. Register `pinshift mcp` as a stdio MCP server, or use the commands. |
 | Anything that speaks MCP over HTTP | `POST <service>/mcp` with an agent token. The server also serves the skills as resources (the MCP skills extension), for clients that read them. |
 | A gateway in front of several MCP servers | Register `/mcp` once there. The session is passed in the `x-pinshift-session` header or as the `session` argument of each tool. |
@@ -161,10 +204,12 @@ Report a vulnerability through the private form linked in [SECURITY.md](SECURITY
 Version 0.2. What has been run:
 
 - The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a live site behind a sign-in, a phone, and a page with a strict CSP (`npm run test:e2e`).
-- The service, gateway, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`).
+- The service, gateway, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`), on Node 22.18 and Node 24.
 - A codecast session woken by a real round.
+- The setup prompt above, once: a new Claude Code session without the plugin, in a two-page static site on localhost, on a machine that had the command already. It read the guide, started a service, registered the site, added the overlay to both pages and attached itself. The overlay then loaded through its review link in Chromium and WebKit.
+- The one-step plugin install, with Claude Code 2.1.355.
 
-What has not been run yet: a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
+What has not been run yet: the setup prompt on a machine without the command, for a site on the web, or with an agent other than Claude Code, a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
 
 ## Development
 

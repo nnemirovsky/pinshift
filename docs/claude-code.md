@@ -10,9 +10,10 @@ Nothing on this page was run inside a real Claude Code session yet. The command,
 
 ```
 npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
-claude plugin marketplace add nnemirovsky/pinshift
-claude plugin install pinshift@pinshift
+claude plugin install pinshift --marketplace nnemirovsky/pinshift
 ```
+
+The second line adds this repository as a marketplace and installs the plugin from it. Inside a session it is `/plugin install pinshift --marketplace nnemirovsky/pinshift`. It needs Claude Code 2.1.292 or newer. On an older one the same takes two commands: `claude plugin marketplace add nnemirovsky/pinshift`, then `claude plugin install pinshift@pinshift`.
 
 The plugin brings:
 
