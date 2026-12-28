@@ -73,7 +73,12 @@ export function initGateway(input: GatewayInput): GatewayResult {
       vars: { PINSHIFT_SITES: sites, ACCESS_TEAM: input.team, ACCESS_AUD: input.aud },
       vpc_services: [{ binding: 'PINSHIFT_SERVICE', service_id: input.vpcService ?? PLACEHOLDER }],
     };
-    writeFileSync(paths.config, `${JSON.stringify(config, null, 2)}\n`);
+    // The audience tag is 64 hex digits, which a secret scanner takes for a key. It is an identifier that every login of the application carries.
+    const text = JSON.stringify(config, null, 2).replace(/^(\s*"ACCESS_AUD": "[a-f0-9]{64}")$/im, '$1 // The audience tag of the Access application. Not a secret. gitleaks:allow');
+    writeFileSync(paths.config, `${text}\n`);
+    // Wrangler leaves its cache beside the settings.
+    const ignore = join(input.dir, '.gitignore');
+    if (!existsSync(ignore)) writeFileSync(ignore, '.wrangler/\n');
   }
   const hosts = keep ? [] : Object.keys(sites);
   return { dir: input.dir, ...paths, config_written: !keep, version: VERSION, hosts, sites: keep ? [] : [...new Set(Object.values(sites))], needs_vpc_service: !keep && !input.vpcService, front: input.front };

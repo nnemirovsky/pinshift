@@ -33,8 +33,8 @@ await build({
   platform: 'neutral',
   target: ['es2022'],
   legalComments: 'none',
-  // The version lets a copy that is kept in another repository say which release it is.
-  banner: { js: `// The pinshift gateway ${version}. Written by \`pinshift gateway init\`, run it again to update. Do not edit. MIT.` },
+  // The version lets a copy that is kept in another repository say which release it is. It comes last: sites check the start of this line.
+  banner: { js: `// The pinshift gateway. Written by \`pinshift gateway init\`, run it again to update. Do not edit. MIT. pinshift ${version}` },
   logLevel: 'warning',
 });
 console.log(`dist/gateway-worker.js ${(statSync(worker).size / 1024).toFixed(1)} kB`);
