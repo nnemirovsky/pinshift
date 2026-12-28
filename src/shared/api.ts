@@ -25,7 +25,7 @@ export const TOKEN_PREFIX: Record<TokenKind, string> = { reviewer: 'ps_r_', agen
 /**
  * Optional on every agent call: which session is calling, as `<provider>:<id>`, for example `t3:abc123`.
  * The stdio stand-in fills it from the environment, first match wins: PINSHIFT_SESSION, T3CODE_THREAD_ID (`t3:`),
- * CODECAST_SESSION_ID (`codecast:`), CLAUDE_CODE_SESSION_ID (`claude:`). The apps come first because they run
+ * CODECAST_SESSION_ID or CODECAST_CONVERSATION_ID (`codecast:`), CLAUDE_CODE_SESSION_ID (`claude:`). The apps come first because they run
  * Claude Code inside and so set its variable too.
  * It is the caller's word, not proof.
  */

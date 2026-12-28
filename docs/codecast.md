@@ -2,7 +2,9 @@
 
 Pinshift meets codecast in two places. The service wakes a codecast session when a reviewer sends a round (the wake-up adapter, `src/adapters/codecast.ts`). And a codecast mod (`mod/codecast/`) shows the notes inside codecast, with every note as a live reference.
 
-Everything below was checked against the codecast source at `upstream/main` commit `8de6d3bb14`. Nothing here was run against a real codecast backend. The last section says exactly what was verified and how.
+The adapter has two ways to send: through the `cast` command of the machine the service runs on (the simple one), or over HTTP with a token file.
+
+Everything below, except the `cast` command way, was checked against the codecast source at `upstream/main` commit `8de6d3bb14`. The `cast` command way and the mod's build and push were run against a self-hosted codecast on 2026-12-28. The HTTP way was not run against a real backend with a valid token. The last section says exactly what was verified and how.
 
 ## Which sessions can be woken
 
@@ -15,7 +17,21 @@ Everything below was checked against the codecast source at `upstream/main` comm
 
 ## The wake-up adapter
 
-### Configuration
+### Through the `cast` command
+
+When the service runs on a machine where `cast` is signed in, this is all it takes:
+
+```json
+{ "adapters": { "codecast": { "bin": "~/.local/bin/cast" } } }
+```
+
+`bin` may be left out when `cast` is on the service's PATH (`"codecast": {}`). `timeout_ms` defaults to 20000.
+
+The service runs `cast send --from <session> <session> -` with the message on stdin. `cast` keeps its token encrypted and signs in by itself, so pinshift holds no codecast secret. The service is no session of its own, so the message names the target as its sender, and the agent reads it as a session message, not as something the person typed. A session someone killed is not restarted. A send is never repeated, because the command has no idempotency key.
+
+A session is named by `CODECAST_SESSION_ID`, else by `CODECAST_CONVERSATION_ID`, which is the one codecast sets in sessions it starts itself.
+
+### Over HTTP: configuration
 
 In `~/.config/pinshift/config.json`:
 
@@ -34,7 +50,7 @@ In `~/.config/pinshift/config.json`:
 
 `url` is the address `cast` itself posts to, not `https://codecast.sh`. `cast` reads `convex_url` from `~/.codecast/config.json` and turns `.cloud` into `.site`. The adapter does the same, so either form works. For a self-hosted backend it is that backend's site address. It must be `https://` unless it is on this machine, and it must not hold a user name or password.
 
-`token_file` holds one cast API token on one line. The file must be readable by its owner only (`chmod 600`). The adapter refuses a file that the group or others can read. It reads the file each time it sends, so a rotated token is picked up without a restart.
+`token_file` holds one cast API token on one line. The `auth_token` in `~/.codecast/config.json` is stored encrypted (it starts with `enc:`) and does not work here. The file must be readable by its owner only (`chmod 600`). The adapter refuses a file that the group or others can read. It reads the file each time it sends, so a rotated token is picked up without a restart.
 
 A cast token authorizes every write its owner can make in codecast, not only sending messages. Codecast has no narrower token today. Treat the file like an SSH key. The adapter never puts the token in an error, a log line, the sentence it returns to the reviewer, or a process argument. Codecast expects the token in the JSON body of the request (`api_token`), not in a header, so it also stays out of header logs.
 

@@ -10,7 +10,7 @@ pinshift names a session as `<provider>:<id>` and reads it from the environment,
 |---|---|---|
 | `PINSHIFT_SESSION` | whatever it says | depends on the provider in it |
 | `T3CODE_THREAD_ID` | `t3:<thread id>` | the service, through the T3 command line |
-| `CODECAST_SESSION_ID` | `codecast:<session id>` | the service, through codecast's API |
+| `CODECAST_SESSION_ID`, else `CODECAST_CONVERSATION_ID` | `codecast:<session id>` | the service, through codecast |
 | `CLAUDE_CODE_SESSION_ID` | `claude:<session id>` | the session itself: monitor, channel or `pinshift wait` |
 
 The apps come before Claude Code because they run Claude Code inside, where its variable is set too. `pinshift status` ends with the session it sees.

@@ -2,6 +2,8 @@
 
 import type { Deliverer, Delivery, DeliveryResult, PinshiftConfig } from '../shared/config.ts';
 import type { SessionProvider } from '../shared/types.ts';
+import { createCastCommandAdapter } from './cast.ts';
+import type { CastCommandDeps } from './cast.ts';
 import { createCodecastAdapter } from './codecast.ts';
 import type { CodecastDeps } from './codecast.ts';
 import { createT3Adapter } from './t3.ts';
@@ -12,10 +14,13 @@ interface Adapter {
 }
 
 /** Only tests pass `deps`. */
-export function createDeliverer(config: PinshiftConfig, deps: { codecast?: CodecastDeps; t3?: T3Deps } = {}): Deliverer {
+export function createDeliverer(config: PinshiftConfig, deps: { cast?: CastCommandDeps; codecast?: CodecastDeps; t3?: T3Deps } = {}): Deliverer {
   const adapters = new Map<SessionProvider, Adapter>();
   const codecast = config.adapters?.codecast;
-  if (codecast?.url && codecast.token_file) adapters.set('codecast', createCodecastAdapter(codecast, deps.codecast));
+  // With an address and a token file the message goes over HTTP. Without them the `cast` command carries it.
+  if (codecast && 'token_file' in codecast) {
+    if (codecast.url && codecast.token_file) adapters.set('codecast', createCodecastAdapter(codecast, deps.codecast));
+  } else if (codecast) adapters.set('codecast', createCastCommandAdapter(codecast, deps.cast));
   // An empty object switches T3 on with every default.
   if (config.adapters?.t3) adapters.set('t3', createT3Adapter(config.adapters.t3, deps.t3));
 

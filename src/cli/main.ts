@@ -529,7 +529,7 @@ const COMMANDS: Record<string, Command> = {
       '  --no-skills               Leave the skills out (PINSHIFT_MCP_SKILLS=0 does the same). Use it where the skills are installed as files already.',
       '  --channel                 Announce new notes as Claude Code channel events (PINSHIFT_CHANNEL=1 does the same). Off by default: use it only where Claude Code loads this server as a channel.',
       '  --no-channel              Never announce, whatever else is set (PINSHIFT_CHANNEL=0 does the same).',
-      'The session comes from PINSHIFT_SESSION, T3CODE_THREAD_ID, CODECAST_SESSION_ID or CLAUDE_CODE_SESSION_ID, in that order.',
+      'The session comes from PINSHIFT_SESSION, T3CODE_THREAD_ID, CODECAST_SESSION_ID, CODECAST_CONVERSATION_ID or CLAUDE_CODE_SESSION_ID, in that order.',
       'A server with a channel does not offer MCP protocol revision 2026-07-28 or later, because Claude Code registers no channel on those. If a client still insists on it, start the client with MCP_PROTOCOL_NEGOTIATION=legacy.',
     ],
     async run({ values, io }) {
