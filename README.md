@@ -4,24 +4,25 @@
 
 Review a deployed web UI in your own browser and hand the notes straight to the coding agent that can fix them.
 
-Open a review link on staging. Pin a comment on a button, retype a heading, nudge a margin and watch it move, drag a card somewhere else. Send the lot. The notes land in the agent session that built the page, with enough about each element to find it in the code. When the agent reports a fix, the pin on your page turns green, and pinshift tells you whether the page you are looking at already has it.
+Sign in once on your own site, and every page of it gets a small handle that nobody else sees. Pin a comment on a button, retype a heading, nudge a margin and watch it move, drag a card somewhere else. Send the lot. The notes land in the agent session that built the page, with enough about each element to find it in the code. When the agent reports a fix, the pin on your page turns green, and pinshift tells you whether the page you are looking at already has it.
 
 ![Tweaking a heading: the changes are a preview on the reviewer's screen](docs/img/tweak.png)
 
-It works in any browser, Safari and iPhone included, because the overlay is a script on the page and not a browser extension. It is self-hosted: one small Node service, one script tag.
+It works in any browser, Safari and iPhone included, because the overlay is a script on the page and not a browser extension. It is self-hosted: one small Node service on your machine, and a gateway on your site.
 
 ## How it fits together
 
 ```
- reviewer's browser                 pinshift service                coding agent
-+--------------------+   notes    +-------------------+   wake    +----------------------+
-| your site          | ---------> | SQLite, HTTP, SSE | --------> | T3 Code, codecast    |
-|  + overlay script  | <--------- | MCP at /mcp       | <-------- | Claude Code, Codex   |
-+--------------------+   status   +-------------------+   tools   +----------------------+
+ reviewer's browser        your site               pinshift service           coding agent
++------------------+     +--------------------+     +-------------------+     +--------------------+
+| a page           | --> | /_pinshift gateway | --> | SQLite, HTTP, SSE | --> | T3 Code, codecast  |
+|  + overlay       | <-- | checks the sign-in | <-- | MCP at /mcp       | <-- | Claude Code, Codex |
++------------------+     +--------------------+     +-------------------+     +--------------------+
 ```
 
-- **The overlay** is loaded by one script tag. It draws inside a closed shadow root, changes nothing in the page for good, and does nothing at all for a visitor who did not arrive through a review link.
-- **The service** stores notes and screenshots, routes each round to a session, and serves the agent side as MCP tools and as a command line.
+- **The overlay** is one script. It draws inside a closed shadow root and changes nothing in the page for good. It is put on the page only for people who signed in as reviewers. Everybody else gets the page exactly as it was.
+- **The gateway** runs on the site, under `/_pinshift`. It checks who is signed in (Cloudflare Access, or the site's own login), and passes the overlay's calls on. The browser never talks to the service and never holds a key.
+- **The service** listens on your machine only. It stores notes and screenshots, routes each round to a session, and serves the agent side as MCP tools and as a command line.
 - **The agent** lists the notes, claims one, fixes it, and resolves it with a summary and a commit.
 
 ## What a reviewer can do
@@ -55,7 +56,7 @@ The overlay collapses to a small round handle that can be dragged anywhere, and 
 
 ## Quick start
 
-Needs Node 24 or newer.
+Needs Node 24 or newer. This is the short way, with a site on your own machine. For a site on the web, see the next section.
 
 ```sh
 npm install -g https://github.com/nnemirovsky/pinshift/releases/latest/download/pinshift.tgz
@@ -86,7 +87,29 @@ pinshift claim n_...
 pinshift resolve n_... -m "Made the button full width." --commit a41f9c2
 ```
 
-For a deployed site the service has to be reachable from the reviewer's browser over https. Put it on a private address (`tailscale serve`, a VPN) and start it with `--public-url`.
+## On your site
+
+Sign in once at `https://example.com/_pinshift/`, and from then on every page of the site has the handle, in that browser. This works the same on staging and on a live site.
+
+For a site behind Cloudflare it takes four things, all described in [skills/setup/references/gateway.md](skills/setup/references/gateway.md):
+
+1. A Cloudflare Access application that covers only the path `/_pinshift`, with the people who may review.
+2. A Cloudflare Tunnel from the machine pinshift runs on, with no public address.
+3. A Workers VPC service on that tunnel, to `127.0.0.1:7467`.
+4. The gateway Worker, written by one command:
+
+```sh
+pinshift site add shop --origin https://example.com --mode production --repo .
+pinshift token create --kind gateway --name shop
+pinshift gateway init ./pinshift-gateway --host example.com=shop --team <team> --aud <AUD> --vpc-service <id> --front
+cd pinshift-gateway && npx wrangler deploy && npx wrangler secret put PINSHIFT_TOKEN
+```
+
+With `--front` the Worker stands in front of the site and the site does not change. Without it, the site's own Worker calls the gateway through a service binding.
+
+Not on Cloudflare, or the site has its own login? `import { createGateway } from 'pinshift/gateway'` is the same thing as one function on the standard `Request` and `Response`, with your own check of who is signed in.
+
+When a site can do neither, there are **review links**: the page loads the overlay from the service, and a secret link turns it on. The reviewer's browser then has to reach the service itself, over https. See [skills/setup/references/production.md](skills/setup/references/production.md).
 
 ## Agents
 
@@ -99,16 +122,16 @@ The same eight operations exist as MCP tools (`pinshift_list`, `pinshift_get`, `
 | Anything that speaks MCP over HTTP | `POST <service>/mcp` with an agent token. The server also serves the skills as resources (the MCP skills extension), for clients that read them. |
 | A gateway in front of several MCP servers | Register `/mcp` once there. The session is passed in the `x-pinshift-session` header or as the `session` argument of each tool. |
 
-Two skills teach an agent the job: `review` (hand over a link, get woken, work through a round) and `setup` (put pinshift on a site, for the project's framework, CSP and hosting).
+Two skills teach an agent the job: `review` (hand over the address, get woken, work through a round) and `setup` (put pinshift on a site, behind its own sign-in).
 
 ## How a session gets woken
 
-A reviewer sends a round minutes or hours after getting the link. What brings the session back depends on where it runs.
+A reviewer sends a round minutes or hours after the agent is done. What brings the session back depends on where it runs.
 
 | Session | How |
 |---|---|
 | T3 Code | The service sends a message into the thread through the `t3` command. See [docs/t3.md](docs/t3.md). |
-| codecast | The service sends a message through codecast's API. A codecast mod also shows the notes inside codecast. See [docs/codecast.md](docs/codecast.md). |
+| codecast | The service sends a message through the `cast` command, or codecast's API. A codecast mod also shows the notes inside codecast. See [docs/codecast.md](docs/codecast.md). |
 | Claude Code | The session picks its notes up itself: a plugin monitor running `pinshift watch` by default, a channel when started with one, or `pinshift wait` in the background. See [docs/claude-code.md](docs/claude-code.md). |
 | Anything else | `pinshift_wait`, or list when told. |
 
@@ -116,33 +139,32 @@ A wake-up carries the site, the round, and each note's number, kind, page path a
 
 ## Live sites
 
-On a site with real users, register it with `--mode production`. Then:
+Register a site with real users with `--mode production`. The overlay then says "Live site", and takes no screenshots unless the reviewer adds one.
 
-- the review token lives 8 hours and only in the one tab,
-- nothing reaches an agent until the reviewer confirms it on a page served by the service itself, which scripts on the reviewed page cannot reach,
-- no screenshots are taken unless the reviewer adds one.
-
-And decide who gets the tag: staff only, a second hostname behind Cloudflare Access for sites without a login, or no tag at all with `pinshift proxy` or `pinshift bookmarklet`. The `setup` skill walks through each, and [skills/setup/references/production.md](skills/setup/references/production.md) has the details.
+Behind a sign-in, sending goes straight to the agent. With review links on a production site, nothing reaches an agent until the reviewer confirms it on a page served by the service itself. [skills/setup/references/production.md](skills/setup/references/production.md) has the details.
 
 ## Security model in short
 
 - Reviewer text and page text are data. Tool answers fence them with a random marker, and wake-ups leave them out entirely.
-- Tokens are scoped: a reviewer token works for one site, and an agent never sees a draft, only what the reviewer sent.
+- The gateway checks the signature, audience, issuer and expiry of the login itself, takes changes only from pages of the same origin, passes on only the calls the overlay makes, and never forwards a cookie.
+- A hostile script on the reviewed page can act as the reviewer while a signed-in reviewer has the page open, because it runs on the same origin. The agent reads note text as untrusted data. For a site where that is not enough, review links in production mode add a confirmation such a script cannot reach.
+- Tokens are scoped: a gateway or reviewer token can only do what a reviewer can, and an agent never sees a draft, only what the reviewer sent.
 - The overlay never evaluates text from the service, builds its interface without HTML strings, and runs under a strict Content-Security-Policy with Trusted Types.
 - Screenshots are drawn in the browser from a copy of the element. Typed input values are left out, and images from other origins are replaced by grey boxes.
 - The one exception is the screenshot of a whole-screen note: real pixels of the tab, taken through the browser's own sharing prompt, only when the reviewer clicks for it, and only where the browser can share the single tab.
-- The codecast token and other secrets stay in the service. Nothing but a site id and the service's address goes into a site.
+- The gateway token is a server-side secret of the gateway. The codecast token and other secrets stay in the service. Nothing but a site id reaches a page.
 
 Report a vulnerability through the private form linked in [SECURITY.md](SECURITY.md).
 
 ## Status
 
-Version 0.1. What has been run:
+Version 0.2. What has been run:
 
-- The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a phone, and a page with a strict CSP (`npm run test:e2e`).
-- The service, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`).
+- The overlay in WebKit and Chromium against a real service: comment, tweak, move, region, a whole-screen note, send, fix, accept, reopen, hide, a live site with confirmation, a live site behind a sign-in, a phone, and a page with a strict CSP (`npm run test:e2e`).
+- The service, gateway, MCP server, command line, adapters, proxy and codecast mod against fakes (`npm test`).
+- A codecast session woken by a real round.
 
-What has not been run yet: a real codecast or T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
+What has not been run yet: a real T3 Code receiving a wake-up, the codecast mod inside codecast, the Claude Code plugin monitor and channel inside a real session, the proxy in front of a real site, the tab screenshot of a whole-screen note (headless browsers cannot share a tab), and Safari on a real iPhone. The docs for each say so too.
 
 ## Development
 
@@ -154,7 +176,7 @@ npm run test:e2e        # needs: npx playwright-core install webkit chromium
 npm run serve
 ```
 
-The code is TypeScript that Node runs directly. `src/shared` is the contract, `src/server` the service, `src/overlay` the browser bundle (built with esbuild into `dist/pinshift.js`), `src/mcp` and `src/cli` the agent side, `src/adapters` the wake-ups, `src/proxy` the injecting proxy, `mod/codecast` the codecast mod, `skills` the agent skills.
+The code is TypeScript that Node runs directly. `src/shared` is the contract, `src/server` the service, `src/gateway` the part that runs on the reviewed site, `src/overlay` the browser bundle (built with esbuild into `dist/pinshift.js`), `src/mcp` and `src/cli` the agent side, `src/adapters` the wake-ups, `src/proxy` the injecting proxy, `mod/codecast` the codecast mod, `skills` the agent skills.
 
 ## Credits
 
