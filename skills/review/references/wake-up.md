@@ -82,4 +82,5 @@ Do not wrap it in a loop with `sleep`, and do not run it in the foreground: a fo
 
 - `pinshift status` says whether the service is reachable and what waits.
 - `pinshift_list` with `mine: true` shows what is routed to this session. An empty list with notes on the site means they were routed elsewhere: the reviewer's panel has a "Deliver to" choice, and a link made with `pinshift link` is tied to no session at all.
+- The reviewer is offered only sessions that attached to the site and called the service in the last 14 days. A session that was away longer drops out of "Deliver to" until its next call, so attach again (or list the notes) when coming back to an old review.
 - On a site in production mode a round waits until the reviewer confirms it on the service's own page. Until then nothing is routed.
