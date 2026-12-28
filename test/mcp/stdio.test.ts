@@ -95,6 +95,8 @@ test('the session order: PINSHIFT_SESSION, then T3, then codecast, then Claude C
     [{ PINSHIFT_SESSION: 'other:explicit', T3CODE_THREAD_ID: 't', CODECAST_SESSION_ID: 'c', CLAUDE_CODE_SESSION_ID: 'cl' }, 'other:explicit'],
     [{ T3CODE_THREAD_ID: 't', CODECAST_SESSION_ID: 'c', CLAUDE_CODE_SESSION_ID: 'cl' }, 't3:t'],
     [{ CODECAST_SESSION_ID: 'c', CLAUDE_CODE_SESSION_ID: 'cl' }, 'codecast:c'],
+    [{ CODECAST_SESSION_ID: 'c', CODECAST_CONVERSATION_ID: 'conv', CLAUDE_CODE_SESSION_ID: 'cl' }, 'codecast:c'],
+    [{ CODECAST_CONVERSATION_ID: 'conv', CLAUDE_CODE_SESSION_ID: 'cl' }, 'codecast:conv'],
     [{ CLAUDE_CODE_SESSION_ID: 'cl' }, 'claude:cl'],
   ];
   for (const [env, expected] of cases) {

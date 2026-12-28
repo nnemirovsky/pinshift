@@ -93,6 +93,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Conf
       ...(typeof adaptersFile.codecast.timeout_ms === 'number' ? { timeout_ms: adaptersFile.codecast.timeout_ms } : {}),
     };
   }
+  // Half of the HTTP settings is a mistake, not a wish for the command, so it configures nothing.
+  if (isObject(adaptersFile.codecast) && adaptersFile.codecast.url === undefined && adaptersFile.codecast.token_file === undefined) {
+    adapters.codecast = {
+      ...(typeof adaptersFile.codecast.bin === 'string' ? { bin: expandHome(adaptersFile.codecast.bin) } : {}),
+      ...(typeof adaptersFile.codecast.timeout_ms === 'number' ? { timeout_ms: adaptersFile.codecast.timeout_ms } : {}),
+    };
+  }
   if (isObject(adaptersFile.t3)) {
     adapters.t3 = {
       ...(typeof adaptersFile.t3.bin === 'string' ? { bin: expandHome(adaptersFile.t3.bin) } : {}),

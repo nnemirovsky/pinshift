@@ -14,7 +14,7 @@ export interface PinshiftConfig {
   /** Database, screenshots and the admin token live here. Default `~/.local/share/pinshift`. */
   data_dir: string;
   adapters: {
-    codecast?: CodecastAdapterConfig;
+    codecast?: CodecastAdapterConfig | CastCommandAdapterConfig;
     t3?: T3AdapterConfig;
   };
 }
@@ -35,6 +35,17 @@ export interface CodecastAdapterConfig {
   /** Name the message is signed with. Default `pinshift`. */
   sender_name?: string;
   /** How long one request may take, in milliseconds. Default 15000. */
+  timeout_ms?: number;
+}
+
+/**
+ * Codecast through the `cast` command of the machine the service runs on. The command signs itself in,
+ * so pinshift holds no token. Used when `url` and `token_file` are not both set.
+ */
+export interface CastCommandAdapterConfig {
+  /** Path of the `cast` binary. Default: found on PATH. */
+  bin?: string;
+  /** How long the `cast` command may take, in milliseconds. Default 20000. */
   timeout_ms?: number;
 }
 

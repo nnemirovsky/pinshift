@@ -39,6 +39,10 @@ describe('createDeliverer', () => {
     assert.equal(half.supports('codecast'), false);
   });
 
+  test('a codecast entry with neither uses the cast command', () => {
+    assert.equal(createDeliverer(config({ codecast: {} })).supports('codecast'), true);
+  });
+
   test('says plainly when nothing can carry the message', async () => {
     const none = createDeliverer(config({}));
     assert.deepEqual(await none.deliver(delivery('t3')), {

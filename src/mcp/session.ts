@@ -14,6 +14,8 @@ export function sessionFromEnv(env: NodeJS.ProcessEnv = process.env): SessionRef
   if (explicit) return explicit;
   if (env.T3CODE_THREAD_ID) return parseSession(`t3:${env.T3CODE_THREAD_ID}`);
   if (env.CODECAST_SESSION_ID) return parseSession(`codecast:${env.CODECAST_SESSION_ID}`);
+  // Sessions codecast starts itself carry the conversation id and not the session id. `cast send` takes either.
+  if (env.CODECAST_CONVERSATION_ID) return parseSession(`codecast:${env.CODECAST_CONVERSATION_ID}`);
   if (env.CLAUDE_CODE_SESSION_ID) return parseSession(`claude:${env.CLAUDE_CODE_SESSION_ID}`);
   return null;
 }
