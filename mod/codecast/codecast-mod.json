@@ -1,0 +1,47 @@
+{
+  "name": "pinshift",
+  "title": "Pinshift",
+  "description": "UI review notes from your pinshift service: what a reviewer pinned on the live site, which session has it, and what was fixed.",
+  "version": "0.1.0",
+  "icon": "map-pin",
+  "main": "ui.tsx",
+  "permissions": {
+    "read": ["sessions"],
+    "write": ["tasks", "sessions", "clipboard"]
+  },
+  "panes": [
+    { "id": "notes", "title": "Review notes", "icon": "map-pin", "description": "Pinshift notes by site and session, with their status" }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open Pinshift review notes", "keywords": "pinshift ui review notes pins", "icon": "map-pin" },
+    { "id": "refresh", "title": "Refresh Pinshift review notes", "keywords": "pinshift reload notes", "icon": "refresh-cw" }
+  ],
+  "sidebar": [
+    { "id": "waiting", "title": "Review notes" }
+  ],
+  "objects": [
+    {
+      "prefix": "pin",
+      "title": "Review note",
+      "plural": "Review notes",
+      "icon": "map-pin",
+      "statuses": ["open", "claimed", "fixed", "dropped", "accepted"],
+      "fields": {
+        "site": { "type": "text", "label": "Site" },
+        "kind": { "type": "enum", "label": "Kind", "options": ["fix", "change", "question"] },
+        "page": { "type": "url", "label": "Page" },
+        "reviewer": { "type": "text", "label": "Reviewer" },
+        "session": { "type": "text", "label": "Routed to" },
+        "claimed_by": { "type": "text", "label": "Claimed by" },
+        "reopened": { "type": "number", "label": "Sent back" },
+        "commit": { "type": "text", "label": "Fix commit" }
+      },
+      "external": true,
+      "ids": "slug"
+    }
+  ],
+  "local": {
+    "main": "local.ts",
+    "description": "Reads notes from your pinshift service with your agent token and sends your claim, reply and resolve to it."
+  }
+}

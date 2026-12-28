@@ -1,0 +1,41 @@
+{
+  "name": "pinshift",
+  "version": "0.1.0",
+  "description": "Review a deployed web UI in a real browser: pin notes, retype text, tweak styles, move things, and hand the round to a coding agent that reports back.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "pinshift": "bin/pinshift.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "mod",
+    "skills",
+    ".claude-plugin",
+    ".mcp.json",
+    "monitors",
+    "README.md"
+  ],
+  "scripts": {
+    "build:overlay": "node scripts/build-overlay.mjs",
+    "build": "node scripts/build-overlay.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/overlay/tsconfig.json && tsc -p e2e/tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:e2e": "node scripts/build-overlay.mjs && node --test \"e2e/**/*.e2e.ts\"",
+    "serve": "node src/cli/main.ts serve",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "1.64.1",
+    "typescript": "^7.1.2"
+  }
+}

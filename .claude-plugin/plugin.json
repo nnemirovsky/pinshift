@@ -1,0 +1,34 @@
+{
+  "name": "pinshift",
+  "version": "0.1.0",
+  "description": "Review a deployed web UI in a real browser and hand the notes to the coding agent: read, claim, fix and report review notes, wake up when new ones arrive, and put the overlay on a site",
+  "author": {
+    "name": "Nikita Nemirovsky",
+    "url": "https://github.com/nnemirovsky"
+  },
+  "homepage": "https://github.com/nnemirovsky/pinshift",
+  "repository": "https://github.com/nnemirovsky/pinshift",
+  "documentationUrl": "https://github.com/nnemirovsky/pinshift#readme",
+  "supportUrl": "https://github.com/nnemirovsky/pinshift/issues",
+  "license": "MIT",
+  "keywords": [
+    "design-review",
+    "frontend",
+    "mcp",
+    "review",
+    "staging",
+    "ui",
+    "visual-feedback"
+  ],
+  "privacyPolicyUrl": "https://github.com/nnemirovsky/pinshift/blob/main/PRIVACY.md",
+  "mcpServers": "./.mcp.json",
+  "channels": [
+    {
+      "server": "pinshift",
+      "displayName": "pinshift review notes"
+    }
+  ],
+  "experimental": {
+    "monitors": "./monitors/monitors.json"
+  }
+}

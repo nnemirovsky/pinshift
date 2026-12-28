@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "pinshift": {
+      "command": "pinshift",
+      "args": [
+        "mcp",
+        "--no-skills"
+      ]
+    }
+  }
+}

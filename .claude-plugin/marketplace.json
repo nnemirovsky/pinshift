@@ -1,0 +1,15 @@
+{
+  "name": "pinshift",
+  "version": "0.1.0",
+  "description": "Review a deployed web UI in a real browser and hand the notes to the coding agent: read, claim, fix and report review notes, wake up when new ones arrive, and put the overlay on a site",
+  "owner": {
+    "name": "nnemirovsky"
+  },
+  "plugins": [
+    {
+      "name": "pinshift",
+      "source": "./",
+      "description": "Review a deployed web UI in a real browser and hand the notes to the coding agent: read, claim, fix and report review notes, wake up when new ones arrive, and put the overlay on a site"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="pinshift-build" content="a41f9c2">
+<title>Billing, Harbor</title>
+<style>
+body{margin:0;background:#FBFBFA;color:#1B1C1F;font:15px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px;padding:28px 20px 0}
+header strong{font-size:20px}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}
+nav a{color:#5E6168;text-decoration:none}
+main{padding:24px 20px 200px;max-width:1200px}
+h1{margin:0;font-size:34px;line-height:41px}
+.lead{margin:6px 0 24px;color:#5E6168}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.plan-card{border:1px solid #DEDFE3;border-radius:12px;padding:22px;background:#fff;display:flex;flex-direction:column;gap:10px}
+.plan-card.current{border:2px solid #1F4FD8}
+.price{font-size:32px;font-weight:650}
+.btn{height:44px;border-radius:8px;border:1px solid #C7C8CD;background:#fff;font:500 14px system-ui;padding:0 16px}
+.btn-primary{border:0;background:#1F4FD8;color:#fff;align-self:flex-end}
+.locked{color:#5E6168!important}
+.usage{margin-top:20px;border:1px solid #DEDFE3;border-radius:12px;padding:20px 22px;background:#fff}
+.bar{display:block;height:4px;border-radius:4px;background:#1F4FD8;width:70%}
+</style>
+</head>
+<body>
+<header><strong>Harbor</strong><nav><a href="/">Overview</a><a href="/projects">Projects</a><a href="/billing">Billing</a><a href="/team">Team</a></nav></header>
+<main>
+<h1>Billing</h1>
+<p class="lead">Your plan renews on the 1st of each month.</p>
+<div class="plans">
+<section class="plan-card"><div>Starter</div><div class="price">$0</div><div>1 project</div><button class="btn" data-testid="downgrade">Downgrade</button></section>
+<section class="plan-card current"><div>Team</div><div class="price">$24</div><div>10 projects</div><button class="btn btn-primary" id="manage">Manage plan</button></section>
+<section class="plan-card"><div>Scale</div><div class="price">$79</div><div class="locked">Unlimited projects</div><button class="btn">Upgrade</button></section>
+</div>
+<section class="usage"><h2 style="margin:0 0 12px;font-size:15px">Usage this month</h2><div class="usage-row"><span class="bar"></span></div><p id="clicked" style="margin:12px 0 0;color:#5E6168">No button clicked yet.</p></section>
+</main>
+<script>
+document.addEventListener('click', function (e) { if (e.target.closest('.btn')) document.getElementById('clicked').textContent = 'Clicked ' + e.target.textContent; });
+</script>
+<!--PINSHIFT-->
+</body>
+</html>

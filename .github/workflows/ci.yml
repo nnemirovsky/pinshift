@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Each job's name is a required status check in the "Protect main" ruleset.
+# Rename both together, or PRs wait forever for a check that never reports.
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The oldest Node the package says it runs on.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: unit tests
+        run: npm test
+
+  browsers:
+    name: browsers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - name: install WebKit and Chromium
+        run: npx playwright-core install --with-deps webkit chromium
+
+      - name: the overlay in real engines
+        run: npm run test:e2e
+
+  plugin:
+    name: plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: validate the manifest and skills
+        run: claude plugin validate .
+
+      - name: the versions agree
+        run: |
+          want=$(jq -r .version package.json)
+          for f in .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json mod/codecast/codecast-mod.json; do
+            got=$(jq -r .version "$f")
+            [ "$got" = "$want" ] || { echo "$f says $got, package.json says $want" >&2; exit 1; }
+          done

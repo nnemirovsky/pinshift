@@ -1,0 +1,8 @@
+[
+  {
+    "name": "pinshift-notes",
+    "command": "pinshift watch --fallback",
+    "description": "pinshift review notes that need this session",
+    "when": "on-skill-invoke:review"
+  }
+]

@@ -1,0 +1,36 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report privately through GitHub, not in a public issue:
+
+**[Open a private security advisory](https://github.com/nnemirovsky/pinshift/security/advisories/new)**
+
+The report is visible only to the maintainer ([@nnemirovsky](https://github.com/nnemirovsky)) until an advisory is published, so nothing sensitive is exposed while a fix is prepared. Expect an acknowledgement within a week.
+
+If the form is unavailable, open a normal issue that says only "I would like a private channel for a security report", with no details, and a private advisory will be opened for you.
+
+Never attach real credentials, tokens, personal data or private files to a report. Describe the shape of the problem instead.
+
+## Supported versions
+
+Only the latest release gets security fixes.
+
+## Scope
+
+pinshift puts a script on other people's pages and carries text from a browser to a coding agent, so these count as vulnerabilities:
+
+- A script on a reviewed page, or anyone without the reviewer's cookie, getting a round, a message or a reopen delivered to an agent on a site in production mode.
+- Reviewer text or page text reaching an agent outside the marked block of untrusted data, or appearing in a wake-up message at all.
+- One token reading or changing what its kind or its site should not reach: a reviewer token on another site, an agent seeing drafts, anyone reading an admin, agent or adapter secret.
+- The overlay changing a page for a visitor who did not arrive through a review link, or leaking a review token to another origin.
+- The service writing outside its data directory, or running a command with text that came from a note, a page or a request.
+- The proxy forwarding to a host other than its target, or the adapters sending a token anywhere but the configured service.
+- A screenshot containing what the page did not show, such as typed input values.
+
+Out of scope:
+
+- An attacker who already controls the machine the service runs on, or the reviewer's browser profile.
+- A service deliberately exposed to the internet with its admin token published.
+- What a coding agent does with a note once it has read it. pinshift marks the text as untrusted, and the agent's own rules decide the rest.
+- Denial of service by someone who holds a valid token.
