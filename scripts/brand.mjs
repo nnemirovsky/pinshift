@@ -39,7 +39,7 @@ await shoot(
      ${mark(260)}
      <div>
        <div style="font-weight:800;font-size:148px;line-height:.9;letter-spacing:-.045em">pinshift</div>
-       <div style="margin-top:36px;font-weight:500;font-size:39px;line-height:1.25;letter-spacing:-.015em;color:#C9CAD1;white-space:nowrap">Stop describing UI bugs to your agent.<br><span style="color:${PAPER};font-weight:800">Point at them.</span></div>
+       <div style="margin-top:36px;font-weight:500;font-size:46px;line-height:1.2;letter-spacing:-.015em;color:#C9CAD1;white-space:nowrap">Mark up the live page.<br><span style="color:${PAPER};font-weight:800">Your agent fixes it.</span></div>
      </div>
    </div>`,
   '../docs/img/social.png',
