@@ -37,7 +37,15 @@ It works in any browser, Safari and iPhone included, because the overlay is a sc
 
 Previews never write to the page's markup or inline styles. They are held animations and constructed stylesheets, so the site's own code keeps running untouched and everything is gone on reload.
 
+![A comment pinned to a button, with the element it points at outlined](docs/img/comment.png)
+
 ![A note about the whole screen: the frame shows what it covers](docs/img/screen.png)
+
+Notes stay drafts until you send them. The Notes panel lists them and shows which agent session the round goes to.
+
+![The Notes panel: three drafts and the session they will be delivered to](docs/img/notes.png)
+
+When the agent resolves a note, its thread shows what was done and whether the page in front of you already has the change.
 
 ![A fixed note: what the agent did, and whether this page has it yet](docs/img/thread.png)
 
