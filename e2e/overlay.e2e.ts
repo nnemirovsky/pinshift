@@ -56,7 +56,11 @@ async function rig(mode: 'staging' | 'production', options: RigOptions = {}): Pr
     },
     async close() {
       await service.close();
-      await new Promise((resolve) => site.close(resolve));
+      await new Promise((resolve) => {
+        site.close(resolve);
+        // A browser that keeps a connection open must not keep the run from ending.
+        site.closeAllConnections();
+      });
     },
   };
 }
