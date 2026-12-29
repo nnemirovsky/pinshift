@@ -111,7 +111,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
     const { state } = store;
     const { left, top } = puckXY();
     const label = state.expired
-      ? ctx.config.login ? 'Your sign-in on this site ended. Sign in again.' : 'Your pinshift session ended. Renew it.'
+      ? state.loose ? 'Your sign-in on this site did not last.' : ctx.config.login ? 'Your sign-in on this site ended. Sign in again.' : 'Your pinshift session ended. Renew it.'
       : `Open pinshift, ${c.drafts} ${c.drafts === 1 ? 'note' : 'notes'} to send, ${c.check} ${c.check === 1 ? 'fix' : 'fixes'} to check`;
     const face: IconName = state.expired ? 'warn' : state.mode === 'browse' ? 'mark' : (TOOLS.find(([m]) => m === state.mode)?.[1] ?? 'mark');
     const btn = h('button', { type: 'button', class: 'puck-btn', 'aria-label': label, title: label }, ic(face, 22));
