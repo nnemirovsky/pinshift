@@ -427,6 +427,38 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
       }
     });
 
+    test('a test id with a quote, a backslash and a line break still finds its element', async () => {
+      const r = await rig('staging');
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      const errors = pageErrors(page);
+      // Set before the overlay looks at the page, on every load.
+      await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+        const button = document.querySelector('#manage')!;
+        button.removeAttribute('id');
+        button.setAttribute('data-testid', 'plan.manage\\"now"\nor later');
+      }));
+      try {
+        await page.goto(`${r.siteUrl}/#pinshift=${r.service.reviewerToken}`);
+        await page.locator('.puck-btn').click();
+        await page.locator('.dock').waitFor();
+        await page.keyboard.press('c');
+        const box = await page.getByRole('button', { name: 'Manage plan' }).boundingBox();
+        assert.ok(box);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.locator('.slip textarea').fill('Odd test id.');
+        await page.getByRole('button', { name: 'Add note' }).click();
+        await page.locator('.pin.draft').waitFor();
+        const anchor = (await r.notes())[0]!.anchor!;
+        assert.equal(anchor.css, '[data-testid="plan.manage\\\\\\"now\\"\\a or later"]', 'nothing else is escaped');
+        assert.equal(await page.evaluate((css) => document.querySelector(css)?.textContent?.trim(), anchor.css), 'Manage plan');
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+        await r.close();
+      }
+    });
+
     test('a phone: tap the puck, pick a tool, tap an element, write on a sheet', async () => {
       const r = await rig('staging');
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: name !== 'firefox', deviceScaleFactor: 2 });
