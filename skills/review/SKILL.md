@@ -1,7 +1,7 @@
 ---
 name: review
 description: This skill should be used when the user asks to "check the review notes", "fix the pinshift notes", "work through the UI feedback", "give me a review link", "I'll review it", "I'll review it on staging", "wait for my notes", or when a message says pinshift review notes need this session. Covers attaching the session to a site, handing over the address to review, getting woken when notes arrive, and reading, claiming, fixing and reporting each note.
-version: 0.2.2
+version: 0.3.0
 ---
 
 # Review notes from pinshift

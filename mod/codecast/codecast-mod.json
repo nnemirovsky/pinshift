@@ -2,7 +2,7 @@
   "name": "pinshift",
   "title": "Pinshift",
   "description": "UI review notes from your pinshift service: what a reviewer pinned on the live site, which session has it, and what was fixed.",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "icon": "map-pin",
   "main": "ui.tsx",
   "permissions": {
