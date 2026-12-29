@@ -56,8 +56,11 @@ svg{flex:none;display:block}
 .livetag{height:28px;padding:0 10px 0 8px;margin:0 4px 0 6px;border-radius:14px;background:var(--amber);color:var(--ink);font:650 12px/1 var(--ui);white-space:nowrap;display:flex;align-items:center;gap:5px;flex:none}
 
 /* phone: the dock becomes a sheet */
-.sheet{position:absolute;left:0;right:0;bottom:0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--ink);color:var(--onink);box-shadow:0 -14px 36px rgba(21,22,27,.3);display:flex;flex-direction:column;gap:12px;pointer-events:auto}
-.grabber{align-self:center;width:36px;height:5px;border-radius:3px;background:var(--inkline);border:0;padding:0}
+.sheet{position:absolute;left:0;right:0;bottom:0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:var(--ink);color:var(--onink);box-shadow:0 -14px 36px rgba(21,22,27,.3);display:flex;flex-direction:column;gap:12px;pointer-events:auto;touch-action:none}
+.grabber{position:relative;flex:none;align-self:center;width:36px;height:5px;border-radius:3px;background:var(--inkline);border:0;padding:0}
+/* A finger needs more than the bar it sees. */
+.grabber::before{content:'';position:absolute;inset:-12px -72px}
+.panel.sheetform>.grabber,.panel.sheetform>.head{touch-action:none}
 .paper .grabber{background:#B9BAB3}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tiles button{height:64px;border-radius:12px;border:0;background:var(--ink2);color:var(--onink);font:500 13px var(--ui);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
@@ -166,6 +169,7 @@ kbd{display:inline-block;min-width:22px;padding:0 6px;margin:0 2px;border-radius
 @media (prefers-reduced-motion:no-preference){
   .dock,.puck,.slip,.panel,.sheet{animation:in .14s ease-out}
   .still{animation:none}
+  .back{transition:transform .14s ease-out}
   @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 }
 `;

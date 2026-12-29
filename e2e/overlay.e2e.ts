@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { chromium, webkit, type Browser, type BrowserType, type Page } from 'playwright-core';
+import { chromium, webkit, type Browser, type BrowserType, type Locator, type Page } from 'playwright-core';
 
 import type { ListNotesResponse, NoteResponse } from '../src/shared/api.ts';
 import type { Note } from '../src/shared/types.ts';
@@ -448,6 +448,70 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
         assert.equal(notes.length, 1);
         assert.equal(notes[0]!.anchor?.text, 'Manage plan');
         assert.equal(await page.locator('#clicked').textContent(), 'No button clicked yet.');
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+        await r.close();
+      }
+    });
+
+    test('a phone: pulling a sheet down closes it and leaves the page alone', async () => {
+      const r = await rig('staging');
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: name !== 'firefox', deviceScaleFactor: 2 });
+      const page = await context.newPage();
+      const errors = pageErrors(page);
+      // A real finger where the engine can be driven with one. WebKit gets the same pointer events from a mouse.
+      const cdp = name === 'chromium' ? await context.newCDPSession(page) : null;
+      const pull = async (from: Locator, by: number, pause = 0) => {
+        const box = await from.boundingBox();
+        assert.ok(box);
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) => cdp!.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
+        if (cdp) await touch('touchStart', y);
+        else await page.mouse.move(x, y).then(() => page.mouse.down());
+        for (let i = 1; i <= 8; i++) {
+          if (cdp) await touch('touchMove', y + (by * i) / 8);
+          else await page.mouse.move(x, y + (by * i) / 8);
+        }
+        if (pause) await page.waitForTimeout(pause);
+        if (cdp) await touch('touchEnd');
+        else await page.mouse.up();
+      };
+      try {
+        await page.goto(`${r.siteUrl}/#pinshift=${r.service.reviewerToken}`);
+        await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 300); });
+        const sheet = page.locator('.sheet');
+        await page.locator('.puck-btn').tap();
+        await sheet.waitFor();
+        await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+        const rest = (await sheet.boundingBox())!.y;
+
+        await pull(sheet.locator('.grabber'), 50, 150);
+        await page.waitForTimeout(250);
+        assert.equal((await sheet.boundingBox())!.y, rest, 'a short pull springs back');
+
+        // The finger rests before it lets go: Chromium ignores a tap right after a flick, on any page.
+        await pull(sheet.locator('.grabber'), 220, 150);
+        await page.locator('.puck-btn').waitFor();
+        assert.equal(await sheet.count(), 0);
+
+        await page.locator('.puck-btn').tap();
+        await sheet.waitFor();
+        await pull(sheet.locator('.tiles button', { hasText: 'Comment' }), 220, 150);
+        await page.locator('.puck-btn').waitFor();
+        await page.locator('.puck-btn').tap();
+        await sheet.locator('button[aria-pressed="true"]', { hasText: 'Browse' }).waitFor();
+
+        await sheet.locator('.tiles button', { hasText: 'Notes' }).tap();
+        const panel = page.locator('.panel.sheetform');
+        await panel.waitFor();
+        await pull(panel.locator('.grabber'), 220);
+        await panel.waitFor({ state: 'detached' });
+
+        assert.equal(await page.evaluate(() => window.scrollY), 300, 'the page did not move');
+        const taken = await sheet.evaluate((el) => getComputedStyle(el).touchAction);
+        assert.equal(taken, 'none', 'the browser leaves the touch to the sheet');
         assert.deepEqual(errors, []);
       } finally {
         await context.close();

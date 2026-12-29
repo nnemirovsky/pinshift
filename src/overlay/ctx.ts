@@ -5,6 +5,7 @@ import type { Note, NoteInput, NoteStatus, SessionRef } from '../shared/types.ts
 import type { Shot } from './capture.ts';
 import type { Client } from './client.ts';
 import { h, icon, clamp, viewport } from './dom.ts';
+import { pulledAway } from './pull.ts';
 import { ICONS, type IconName } from './icons.ts';
 import type { Config, Store } from './state.ts';
 
@@ -125,6 +126,52 @@ export function place(ctx: Ctx, slip: HTMLElement, near: DOMRect | null): void {
   }
   slip.style.left = `${clamp(x, 8, vw - w - 8)}px`;
   slip.style.top = `${clamp(y, 8, Math.max(8, vh - hgt - 84))}px`;
+}
+
+/**
+ * Lets a finger pull a bottom sheet down to close it. `zone` limits where the pull may start, for a sheet with a list to scroll.
+ * The styles give that place `touch-action:none`: otherwise the browser takes the touch and scrolls the page behind.
+ */
+export function pullDown(sheet: HTMLElement, close: () => void, zone?: string): void {
+  let pull: { id: number; y: number; moved: boolean; trail: Array<{ by: number; at: number }> } | null = null;
+  let pulled = false;
+  sheet.addEventListener('pointerdown', (e) => {
+    pulled = false;
+    if (!e.isPrimary || e.button !== 0 || (zone && !(e.target as Element).closest(zone))) return;
+    pull = { id: e.pointerId, y: e.clientY, moved: false, trail: [{ by: 0, at: e.timeStamp }] };
+  });
+  sheet.addEventListener('pointermove', (e) => {
+    if (!pull || e.pointerId !== pull.id) return;
+    const by = Math.max(0, e.clientY - pull.y);
+    if (!pull.moved) {
+      if (by < 10) return;
+      pull.moved = true;
+      sheet.setPointerCapture(e.pointerId);
+      sheet.classList.remove('back');
+      sheet.classList.add('still');
+    }
+    pull.trail.push({ by, at: e.timeStamp });
+    sheet.style.transform = `translateY(${by}px)`;
+  });
+  const end = (e: PointerEvent) => {
+    if (!pull || e.pointerId !== pull.id) return;
+    const { trail, moved } = pull;
+    pull = null;
+    if (!moved) return;
+    pulled = true;
+    if (e.type === 'pointerup' && pulledAway(trail, e.timeStamp, sheet.offsetHeight)) return close();
+    sheet.classList.add('back');
+    sheet.style.transform = '';
+  };
+  sheet.addEventListener('pointerup', end);
+  sheet.addEventListener('pointercancel', end);
+  // A pull that began on a button must not press it.
+  sheet.addEventListener('click', (e) => {
+    if (!pulled) return;
+    pulled = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
 }
 
 const GLYPH: Record<Exclude<NoteStatus, 'dropped'>, IconName> = { draft: 'pencil', open: 'dot', claimed: 'hourglass', fixed: 'check', accepted: 'checks' };
