@@ -38,6 +38,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     path: currentPath(),
     target: saved?.target ?? 'auto',
     expired: false,
+    loose: false,
     busy: false,
     touch: matchMedia('(pointer: coarse)').matches,
   });
@@ -47,6 +48,10 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
 
   const ENDED = config.login ? 'Your sign-in on this site ended.' : 'Your pinshift session ended.';
   const RENEW = config.login ? 'Sign in' : 'Renew';
+  const LOOSE = 'You signed in, but the sign-in did not last. Something on this site may be replacing its cookie. Whoever runs the site has to look at that.';
+  /** The gateway sends a person back here only after it accepted their login. One that is refused this soon after did not run out. */
+  const acceptedAt = config.login && arrivedByLink ? Date.now() : null;
+  const LOOSE_MS = 60_000;
 
   // ---------- DOM ----------
   const host = document.createElement('div');
@@ -95,17 +100,24 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     token.value = null;
     if (!config.login) saveToken(config.site, null, false);
     stream?.abort();
-    store.set({ expired: true, mode: 'browse', notesOpen: false, thread: null });
+    const loose = store.state.loose || (acceptedAt !== null && Date.now() - acceptedAt < LOOSE_MS);
+    store.set({ expired: true, loose, mode: 'browse', notesOpen: false, thread: null });
   };
   const renew = () => {
+    if (store.state.loose) return toast(LOOSE, undefined, 0);
     if (!renewUrl) return toast('Open your review link again to keep reviewing.');
     location.href = `${renewUrl}${renewUrl.includes('?') ? '&' : '?'}to=${encodeURIComponent(location.href.split('#')[0]!)}`;
+  };
+
+  const sayEnded = () => {
+    if (store.state.loose) toast(LOOSE, undefined, 0);
+    else toast(ENDED, renewUrl ? { label: RENEW, run: renew } : undefined, 0);
   };
 
   const fail = (error: unknown) => {
     if (error instanceof ApiFailure && error.status === 401) {
       expire();
-      toast(ENDED, renewUrl ? { label: RENEW, run: renew } : undefined, 0);
+      sayEnded();
       return;
     }
     toast(error instanceof ApiFailure ? error.message : 'pinshift hit an unexpected problem. Try that again.');
@@ -351,7 +363,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
       for (const note of res.notes) if (note.status !== 'dropped') notes.set(note.id, note);
       renewUrl = res.renew_url;
       if (!config.login) saveToken(config.site, token.value, res.site.mode === 'staging');
-      store.set({ boot: res, notes, expired: false });
+      store.set({ boot: res, notes, expired: false, loose: false });
       persist();
     })();
     if (!again) {
@@ -375,7 +387,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     } catch (error) {
       if (error instanceof ApiFailure && error.status === 401) {
         expire();
-        if (renewUrl) toast(ENDED, { label: RENEW, run: renew }, 0);
+        if (renewUrl) sayEnded();
         else setView('hidden');
       } else fail(error);
     }
