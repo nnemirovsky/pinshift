@@ -68,7 +68,7 @@ Two things that come up:
 - A secret scanner may take the 64 hex digits of `ACCESS_AUD` for a key. It is the audience tag of the Access application, which every login for it carries, and it opens nothing. `gateway init` writes a `gitleaks:allow` comment on that line. For another scanner, mark the line in its own way.
 - To move a gateway that was deployed by hand, check first that the pipeline would upload what is live. `npx wrangler deploy --dry-run --outdir <dir>` writes the module without uploading it. Compare it with the one Cloudflare holds (`GET /accounts/<account>/workers/scripts/<name>/content/v2`). When they are equal, the first deploy from the pipeline changes nothing.
 
-This section comes from moving one real gateway into a GitHub Actions workflow. The dry run and the comparison were done there. Its first deploy from the pipeline has not happened yet.
+This section comes from moving one real gateway into a GitHub Actions workflow. The dry run and the comparison were done there, and the pipeline has deployed it since.
 
 ## Two ways to attach the Worker
 
