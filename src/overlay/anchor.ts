@@ -72,6 +72,9 @@ function step(el: Element): string {
   return part;
 }
 
+/** Only what would end the quoted value is escaped, so that an ordinary test id stays readable for the agent. */
+const byTestId = (attr: string, value: string): string => `[${attr}="${value.replace(/["\\]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"]`;
+
 /** Shortest path inside one tree (document or one shadow root) that selects only `el`. */
 function pathInRoot(el: Element): string {
   const root = rootOf(el);
@@ -81,7 +84,7 @@ function pathInRoot(el: Element): string {
     const test = testIdOf(node);
     let anchorPart: string | null = null;
     if (id && /^[A-Za-z][\w-]*$/.test(id) && !/\d{4,}|[0-9a-f]{8,}/i.test(id) && unique(root, '#' + cssEscape(id), node)) anchorPart = '#' + cssEscape(id);
-    else if (test && unique(root, `[${test.attr}="${test.value.replace(/"/g, '\\"')}"]`, node)) anchorPart = `[${test.attr}="${test.value.replace(/"/g, '\\"')}"]`;
+    else if (test && unique(root, byTestId(test.attr, test.value), node)) anchorPart = byTestId(test.attr, test.value);
     if (anchorPart) {
       parts.unshift(anchorPart);
       break;
@@ -228,7 +231,7 @@ export interface Resolved {
 export function resolveAnchor(anchor: Anchor): Resolved {
   if (anchor.test_id) {
     for (const attr of TEST_ATTRS) {
-      const hits = document.querySelectorAll(`[${attr}="${anchor.test_id.replace(/"/g, '\\"')}"]`);
+      const hits = document.querySelectorAll(byTestId(attr, anchor.test_id));
       if (hits.length === 1 && !isOurs(hits[0]!)) return { el: hits[0]!, by: 'test_id' };
     }
   }
