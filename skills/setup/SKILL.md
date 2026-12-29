@@ -1,7 +1,7 @@
 ---
 name: setup
 description: This skill should be used when the user asks to "set up pinshift", "add pinshift to this site", "install the review overlay", "make this project reviewable", "add the pinshift script tag", "let me review production with pinshift", "put pinshift behind Cloudflare Access", "show pinshift only to me", or when pinshift tools are missing in a project that wants UI review. Covers running the service, registering a site, letting reviewers in through a sign-in on the site itself (Cloudflare Access or its own login), the overlay tag for local development, the build stamp, live sites, and wiring agents to the service.
-version: 0.2.0
+version: 0.2.1
 ---
 
 # Put pinshift on a site

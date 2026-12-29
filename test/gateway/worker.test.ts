@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { initGateway } from '../../src/cli/gateway.ts';
+import { describeGateway, initGateway } from '../../src/cli/gateway.ts';
 import worker from '../../src/gateway/worker.ts';
 
 const AUD = 'c'.repeat(64);
@@ -82,7 +82,10 @@ test('gateway init writes the Worker and keeps settings that were changed', () =
     const input = { dir, hosts: ['Example.com=shop', 'app.example.com=s_2'], team: 'acme', aud: AUD, vpcService: null, front: true, name: 'gw' };
     const made = initGateway(input);
     assert.equal(made.needs_vpc_service, true);
-    const config = JSON.parse(readFileSync(made.config, 'utf8'));
+    const written = readFileSync(made.config, 'utf8');
+    assert.match(written, /"ACCESS_AUD": "[a-f0-9]{64}" \/\/ .*gitleaks:allow/, 'a scanner is told the audience tag is no key');
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '.wrangler/\n');
+    const config = JSON.parse(written.replace(/ \/\/ .*$/m, ''));
     assert.deepEqual(config.vars.PINSHIFT_SITES, { 'example.com': 'shop', 'app.example.com': 's_2' });
     assert.deepEqual(config.routes, ['example.com/*', 'app.example.com/*']);
     assert.equal(config.workers_dev, false);
@@ -90,6 +93,20 @@ test('gateway init writes the Worker and keeps settings that were changed', () =
     writeFileSync(made.config, 'mine');
     assert.equal(initGateway(input).config_written, false);
     assert.equal(readFileSync(made.config, 'utf8'), 'mine');
+
+    // An update after a new pinshift: the directory alone is enough.
+    writeFileSync(made.worker, 'old');
+    const bare = { dir, hosts: [], team: null, aud: null, vpcService: null, front: false, name: 'gw' };
+    const updated = initGateway(bare);
+    assert.equal(updated.config_written, false);
+    assert.equal(readFileSync(made.config, 'utf8'), 'mine');
+    const banner = readFileSync(made.worker, 'utf8').split('\n')[0]!;
+    assert.ok(banner.startsWith('// The pinshift gateway. Written by `pinshift gateway init`'), 'sites that keep a copy check this start');
+    assert.ok(banner.endsWith(` pinshift ${updated.version}`), 'the file says which release wrote it');
+    const told = describeGateway(updated);
+    assert.match(told, /Kept .*wrangler\.jsonc/);
+    assert.doesNotMatch(told, /token create|secret put/, 'an update asks for no token');
+    assert.throws(() => initGateway({ ...bare, dir: join(dir, 'new') }), /--host, --team and --aud/, 'a new directory needs its settings');
     for (const bad of [{ hosts: ['example.com'] }, { hosts: ['https://example.com=shop'] }, { aud: 'x' }, { team: 'acme.cloudflareaccess.com' }]) assert.throws(() => initGateway({ ...input, ...bad }));
   } finally {
     rmSync(dir, { recursive: true, force: true });

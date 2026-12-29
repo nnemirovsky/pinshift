@@ -1,9 +1,26 @@
 {
   "name": "pinshift",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Review a deployed web UI in a real browser: pin notes, retype text, tweak styles, move things, and hand the round to a coding agent that reports back.",
   "type": "module",
-  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nnemirovsky/pinshift.git"
+  },
+  "homepage": "https://github.com/nnemirovsky/pinshift#readme",
+  "bugs": "https://github.com/nnemirovsky/pinshift/issues",
+  "keywords": [
+    "ui-review",
+    "design-review",
+    "visual-feedback",
+    "annotation",
+    "overlay",
+    "coding-agent",
+    "mcp",
+    "claude-code",
+    "codex"
+  ],
   "engines": {
     "node": ">=22.18"
   },
