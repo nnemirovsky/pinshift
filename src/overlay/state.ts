@@ -34,6 +34,8 @@ export interface State {
   target: string;
   /** True once the token was refused. */
   expired: boolean;
+  /** The login ended right after it was accepted, so another sign-in would end the same way. */
+  loose: boolean;
   busy: boolean;
   touch: boolean;
 }

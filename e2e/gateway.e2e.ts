@@ -41,6 +41,8 @@ async function rig() {
     void (async () => {
       const path = (req.url ?? '/').split('?')[0]!;
       if (path === '/favicon.ico') return void res.writeHead(404).end();
+      // What a server behind another Access application does to the reviewer's cookie when the site passes its answers on as they are.
+      if (path === '/api/session') return void res.writeHead(200, { 'set-cookie': 'who=the-origin; Path=/; HttpOnly; SameSite=Lax', 'content-type': 'application/json' }).end('{}');
       if (path === '/signin') return void res.writeHead(302, { 'set-cookie': 'who=ann; Path=/; HttpOnly; SameSite=Lax', location: '/_pinshift/?to=/billing' }).end();
       if (path.startsWith('/_pinshift') && !signedIn(req.headers.cookie)) return void res.writeHead(302, { location: 'https://login.example.invalid/' }).end();
       const request = toRequest(req, siteUrl);
@@ -145,6 +147,9 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
       const page = await context.newPage();
       try {
         await page.goto(`${r.siteUrl}/signin`);
+        await page.locator('.puck-btn').waitFor();
+        // A page opened later. Right after the sign-in, an ended login means something else.
+        await page.goto(`${r.siteUrl}/billing`);
         await page.locator('.puck-btn').click();
         await page.locator('.dock').waitFor();
         await context.clearCookies();
@@ -160,6 +165,33 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
         await page.locator('.toast').getByRole('button', { name: 'Sign in' }).click();
         await page.waitForURL('**/_pinshift/?to=*');
         assert.equal(new URL(asked).searchParams.get('to'), `${r.siteUrl}/billing`);
+      } finally {
+        await context.close();
+        await r.close();
+      }
+    });
+
+    test('a login that the site replaces right away is not sent around the sign-in again', async () => {
+      const r = await rig();
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      try {
+        await page.goto(`${r.siteUrl}/signin`);
+        await page.locator('.puck-btn').click();
+        await page.locator('.dock').waitFor();
+        await page.evaluate(() => fetch('/api/session'));
+        await page.keyboard.press('c');
+        const box = await page.locator('#manage').boundingBox();
+        assert.ok(box);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.locator('.slip textarea').fill('Never gets there.');
+        await page.getByRole('button', { name: 'Add note' }).click();
+        const said = page.locator('.toast', { hasText: 'may be replacing its cookie' });
+        await said.first().waitFor();
+        assert.equal(await page.locator('.toast').getByRole('button', { name: 'Sign in' }).count(), 0, 'the button would only lead back here');
+        await page.locator('.puck-btn').click();
+        await said.nth(1).waitFor();
+        assert.equal(page.url(), `${r.siteUrl}/billing`, 'the handle does not lead there either');
       } finally {
         await context.close();
         await r.close();

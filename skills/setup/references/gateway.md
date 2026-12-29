@@ -105,12 +105,13 @@ if (cookie.includes('CF_Authorization=') && (response.headers.get('content-type'
 }
 ```
 
-Four things to get right:
+Five things to get right:
 
 - The Worker has to run for pages. With static assets, set `run_worker_first` for them, or the pages never pass through it.
 - A reviewer's copy of a page must never be cached for others, and a reviewer's browser must not get a 304 for the copy without the tag. Drop `If-None-Match` and `If-Modified-Since` before asking for the page when the cookie is there.
 - A Worker that runs for pages counts them as requests. On the Workers Free plan the pages stop with an error after 100,000 requests in a day, and a Worker on a custom domain has no fail-open switch. Leave static files out of `run_worker_first`, and use the paid plan for a busy site.
 - Strip `CF_Authorization` before a request goes on to an application server that has no use for it.
+- Drop `Set-Cookie: CF_Authorization` from an answer the site passes on from a server behind another Access application. Access adds that cookie for its own application, under the same name, host and path, and it replaces the reviewer's login.
 
 ## Without Cloudflare
 
@@ -147,10 +148,12 @@ The script, the calls and the pictures all come from the site's own origin, so `
 2. Sign in there. You are sent back to the site and the handle is there. Open another page: it is there too.
 3. `pinshift attach <site>` in a session, leave a note, send. It arrives in the session without another page in between.
 4. A request with a made-up cookie gets the plain page: `curl -H 'cookie: CF_Authorization=x.y.z' https://example.com/ | grep -c _pinshift` prints 0.
+5. If the site passes some paths on to another server, their answers leave the login alone: `curl -s -D - -o /dev/null https://example.com/<such a path> | grep -ci '^set-cookie: CF_Authorization'` prints 0.
 
 | What you see | Why |
 |---|---|
 | Signed in, but no handle on other pages | The cookie path attribute is on, or the page was served from a cache without the Worker |
+| `You signed in, but the sign-in did not last`, or `Your sign-in on this site ended` again after every sign-in | Another answer on the same host sets `CF_Authorization`, usually one passed on from a server behind its own Access application. Step 5 finds it. |
 | `You are not signed in as a reviewer of this site` | The AUD or team name does not match, or Access does not cover the path |
 | `... is reviewed by link, not through a gateway` | `pinshift site set <site> --access login`. It also ends the review links handed out before. |
 | `pinshift is not reachable from this site` | The tunnel or the service is down |
