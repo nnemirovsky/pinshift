@@ -1,7 +1,7 @@
 ---
 name: review
 description: This skill should be used when the user asks to "check the review notes", "fix the pinshift notes", "work through the UI feedback", "give me a review link", "I'll review it", "I'll review it on staging", "wait for my notes", or when a message says pinshift review notes need this session. Covers attaching the session to a site, handing over the address to review, getting woken when notes arrive, and reading, claiming, fixing and reporting each note.
-version: 0.2.2
+version: 0.3.0
 ---
 
 # Review notes from pinshift
@@ -35,7 +35,7 @@ Do this when UI work is deployed somewhere the user can open it and they want to
 
 1. Attach: call `pinshift_attach` with the site, `url` set to the page to open first, `branch`, and `commit` set to the commit the deployment is built from. A site that does not exist yet is created when `origin` is given and the token is an admin one.
 2. Give the user the address from the answer. What it is depends on the site:
-   - **Behind a sign-in** (the default for a site on the web): `https://<site>/_pinshift/?to=...`. It holds no secret. If they signed in on this browser before, the overlay is on every page already and they can just open the site. Notes go to the session that attached last, so attach again when you take over from another session.
+   - **Behind a sign-in** (the default for a site on the web): `https://<site>/_pinshift/?to=...`. It holds no secret. If they signed in on this browser before, the overlay is on every page already and they can just open the site. Notes go to the session that attached last, so attach again when you take over from another session. On a site set to start a new T3 Code thread for each round they go there instead, and the answer to `attach` says so: the person then picks your session under "Deliver to".
    - **A review link**: a secret that lets its holder write notes into this session. Show it to the user in this conversation only. Never put it in a commit, a PR, an issue or a log.
 3. Say in one line what happens next: they open it, the tools appear on the page, and what they send comes back here.
 4. Make sure something will wake this session (next section), then end the turn. Do not poll.

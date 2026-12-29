@@ -1,7 +1,7 @@
 ---
 name: setup
 description: This skill should be used when the user asks to "set up pinshift", "add pinshift to this site", "install the review overlay", "make this project reviewable", "add the pinshift script tag", "let me review production with pinshift", "put pinshift behind Cloudflare Access", "show pinshift only to me", or when pinshift tools are missing in a project that wants UI review. Covers running the service, registering a site, letting reviewers in through a sign-in on the site itself (Cloudflare Access or its own login), the overlay tag for local development, the build stamp, live sites, and wiring agents to the service.
-version: 0.2.2
+version: 0.3.0
 ---
 
 # Put pinshift on a site
@@ -37,6 +37,7 @@ pinshift site add <name> --origin <origin> [--origin <origin>]... --repo <path t
 - `--repo` lets the service tell a reviewer whether the page they look at already contains a fix.
 - `--mode production` for a site real users are on: the overlay says "Live site" and takes no screenshots by itself.
 - `--access` is `login` by default, and `link` when every origin is on this machine. A `login` site that also lists a localhost origin is reviewed by link there: `pinshift link <site> --url http://localhost:3000/` and the tag from step 3.
+- `--deliver t3`, only when the user works in T3 Code and wants it: each round starts a new thread in its own worktree, and so an agent. `--t3-threads on` also lets reviewers pick any open thread, and shows them the titles. `docs/t3.md` in the pinshift repository has the details.
 
 `pinshift site ls` shows the site id.
 

@@ -1,6 +1,6 @@
 // Wires the overlay together: the shadow root, the layers, the tools, and the talk with the service.
 
-import { formatSession, parseSession } from '../shared/api.ts';
+import { formatSession } from '../shared/api.ts';
 import type { ServerEvent } from '../shared/api.ts';
 import type { Note, NoteInput } from '../shared/types.ts';
 import { HOST_ID, resolveAnchor } from './anchor.ts';
@@ -37,6 +37,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     notes: new Map(),
     path: currentPath(),
     target: saved?.target ?? 'auto',
+    threads: null,
     expired: false,
     loose: false,
     busy: false,
@@ -95,6 +96,20 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
     return node;
   };
   let hint: HTMLElement | null = null;
+
+  /** Fills the menu under "Deliver to" ahead of time: T3 takes a second or two to list its threads. */
+  let listedAt = 0;
+  const listThreads = () => {
+    if (store.state.view !== 'open' || !store.state.boot?.site.t3_threads || Date.now() - listedAt < 30_000) return;
+    listedAt = Date.now();
+    client.threads(config.site).then(
+      (threads) => {
+        // A redraw closes a menu that is open, so only a change is worth one.
+        if (JSON.stringify(threads) !== JSON.stringify(store.state.threads)) store.set({ threads });
+      },
+      () => (listedAt = 0),
+    );
+  };
 
   const expire = () => {
     token.value = null;
@@ -223,7 +238,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
       const tab = confirmTab();
       store.set({ busy: true });
       try {
-        const picked = store.state.target === 'auto' ? undefined : parseSession(store.state.target);
+        const picked = store.picked();
         const res = await client.sendRound({ site: config.site, note_ids: drafts.map((n) => n.id), ...(picked ? { target: picked } : {}) });
         for (const note of res.notes) store.putNote(note);
         if (res.confirm_url) leadToConfirm(tab, res.confirm_url);
@@ -231,7 +246,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
           tab?.close();
           const d = res.round?.delivery;
           const who = res.round?.target ? formatSession(res.round.target) : null;
-          toast(d?.status === 'sent' ? `Sent ${drafts.length} to ${who}.` : `${drafts.length} saved for the agent. ${d?.detail ?? ''}`.trim());
+          toast(d?.status === 'sent' ? `Sent ${drafts.length} to ${res.round?.routed_by === 'site' ? 'a new T3 Code thread' : who}.` : `${drafts.length} saved for the agent. ${d?.detail ?? ''}`.trim());
         }
       } catch (error) {
         tab?.close();
@@ -423,6 +438,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
       persist();
     }
     if (changed.has('target')) persist();
+    if (changed.has('notesOpen') || changed.has('boot') || changed.has('view')) listThreads();
     // Going between the puck and the dock must not close a note that is being written.
     if (changed.has('mode') || shown || changed.has('expired')) startTool(state.mode);
     if (changed.has('path')) {
@@ -458,7 +474,7 @@ export function startOverlay(config: Config, token: { value: string | null }, ar
       panel?.redraw();
       thread?.redraw();
     }
-    if (changed.has('busy') || changed.has('target')) panel?.redraw();
+    if (changed.has('busy') || changed.has('target') || changed.has('threads')) panel?.redraw();
     shell.redraw();
   });
 

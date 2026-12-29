@@ -1,7 +1,7 @@
 // The MCP tools. Names, descriptions and schemas are fixed text in a fixed order: gateways hash them,
 // so nothing here depends on the caller, the time or the data.
 
-import { formatSession, parseSession } from '../shared/api.ts';
+import { attachedGets, formatSession, parseSession } from '../shared/api.ts';
 import type { Note, Site } from '../shared/types.ts';
 import { ApiFailure, badRequest } from '../server/errors.ts';
 import { renderNoteDetail, renderNoteList } from '../server/render.ts';
@@ -118,7 +118,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     'Attach this session to a site',
     false,
     true,
-    'Tells pinshift that your session works on a site, and returns the address a person opens in their browser to review it. On a site with its own sign-in that address holds no secret and the notes go to the session that attached last. On any other site it is a secret review link: give it only to the reviewer, and the notes sent through it come to your session.',
+    'Tells pinshift that your session works on a site, and returns the address a person opens in their browser to review it. On a site with its own sign-in that address holds no secret, and the notes go to the session that attached last or, when the site is set up so, to a new T3 Code thread per round. On any other site it is a secret review link: give it only to the reviewer, and the notes sent through it come to your session.',
     {
       site: { type: 'string', description: 'Site id or name.' },
       url: { type: 'string', description: 'Page the review link should open, for example the staging address of your branch. It must be on one of the site origins.' },
@@ -259,7 +259,7 @@ async function run(core: Core, auth: Auth, name: string, args: Record<string, un
       const lines = [
         `Attached ${formatSession(result.binding.session)} to the site ${result.site.name} (${result.site.mode}).`,
         ...(result.site.access === 'login'
-          ? [`Review address: ${result.review_link}`, 'It asks for the sign-in of the site, once per browser, and after that the overlay is on every page. Notes come to the session that attached last, unless the reviewer picks another.']
+          ? [`Review address: ${result.review_link}`, `It asks for the sign-in of the site, once per browser, and after that the overlay is on every page. ${attachedGets(result.site)}`]
           : [
               `Review link, for the reviewer only: ${result.review_link}`,
               'Opening it in a browser turns the overlay on for that person. Notes they send through it come to your session.',

@@ -2,11 +2,11 @@
 
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ParseArgsConfig } from 'node:util';
 
-import { formatSession, parseSession } from '../shared/api.ts';
+import { attachedGets, formatSession, parseSession } from '../shared/api.ts';
 import type {
   AttachResponse,
   CreateLinkResponse,
@@ -110,7 +110,7 @@ function label(note: Note): string {
 }
 
 function siteLine(site: Site): string {
-  return `${site.name}  ${site.id}  ${site.mode}  access ${site.access}  capture ${site.capture}  ${site.origins.join(' ')}${site.repo ? `  repo ${site.repo}` : ''}`;
+  return `${site.name}  ${site.id}  ${site.mode}  access ${site.access}  capture ${site.capture}  ${site.origins.join(' ')}${site.repo ? `  repo ${site.repo}` : ''}${site.deliver === 't3' ? `  deliver t3 from ${site.t3_base}` : ''}${site.t3_threads ? '  t3-threads on' : ''}`;
 }
 
 function query(params: Record<string, string | null | undefined>): string {
@@ -128,6 +128,30 @@ function gitBranch(cwd: string): Promise<string | null> {
     });
   });
 }
+
+/** The site options that `site add` and `site set` share, as the service takes them. */
+function siteOptions(values: Values, cwd: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  // The service has its own working directory, so a path is only good in full.
+  const repo = str(values, 'repo');
+  if (repo) out.repo = resolvePath(cwd, repo);
+  for (const key of ['access', 'mode', 'capture', 'deliver']) if (str(values, key)) out[key] = str(values, key);
+  if (str(values, 't3-base')) out.t3_base = str(values, 't3-base');
+  const threads = str(values, 't3-threads');
+  if (threads !== null) {
+    if (threads !== 'on' && threads !== 'off') throw new CliError('--t3-threads must be on or off.');
+    out.t3_threads = threads === 'on';
+  }
+  return out;
+}
+
+const SITE_OPTIONS = { repo: { type: 'string' }, access: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' }, deliver: { type: 'string' }, 't3-base': { type: 'string' }, 't3-threads': { type: 'string' } } as const;
+
+const T3_HELP = [
+  '  --deliver <where>         Where notes go when the reviewer picks nothing. session (default): to a session that attached. t3: each round starts a new T3 Code thread, in its own worktree of the project at --repo.',
+  '  --t3-base <ref>           What that worktree starts from. Default: the default branch of origin, for example origin/main.',
+  '  --t3-threads <on|off>     Let reviewers also pick any open T3 Code thread of that project. Shows them the thread titles. Default off.',
+];
 
 async function siteMap(client: Client): Promise<Map<string, Site>> {
   return new Map((await client.call<ListSitesResponse>('GET', '/api/sites')).sites.map((s) => [s.id, s]));
@@ -268,15 +292,16 @@ const COMMANDS: Record<string, Command> = {
   },
 
   'site add': {
-    usage: 'pinshift site add <name> --origin <origin> [--origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off]',
+    usage: 'pinshift site add <name> --origin <origin> [--origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off] [--deliver session|t3] [--t3-base <ref>] [--t3-threads on|off]',
     summary: 'Register a site to review.',
-    options: { origin: { type: 'string', multiple: true }, repo: { type: 'string' }, access: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' } },
+    options: { origin: { type: 'string', multiple: true }, ...SITE_OPTIONS },
     help: [
       '  --origin <origin>         An origin the overlay may call from, for example https://staging.example.com. One leading wildcard label is allowed: https://*.example.pages.dev.',
       '  --repo <path>             Local checkout the site is built from, for commit lookups.',
       '  --access <how>            login: signed-in people get the overlay through the site\'s own gateway (see `pinshift gateway init --help`). link: a secret review link opens it. Default login, or link when every origin is on this machine.',
       '  --mode <mode>             staging (default) or production: the overlay marks the page as live, takes no screenshots by itself, and what comes through a review link waits until the reviewer confirms it.',
       '  --capture <mode>          element or off. Default element on staging, off on production.',
+      ...T3_HELP,
     ],
     async run(ctx) {
       const name = one(ctx.args, 'the site name', COMMANDS['site add']!.usage);
@@ -285,10 +310,7 @@ const COMMANDS: Record<string, Command> = {
       const result = await admin(ctx.io).call<SiteResponse>('POST', '/api/sites', {
         name,
         origins,
-        repo: str(ctx.values, 'repo'),
-        ...(str(ctx.values, 'access') ? { access: str(ctx.values, 'access') } : {}),
-        ...(str(ctx.values, 'mode') ? { mode: str(ctx.values, 'mode') } : {}),
-        ...(str(ctx.values, 'capture') ? { capture: str(ctx.values, 'capture') } : {}),
+        ...siteOptions(ctx.values, ctx.io.cwd),
       });
       const next = result.site.access === 'login' ? `Signed-in reviewers get the overlay through a gateway on the site. For a site behind Cloudflare: \`pinshift gateway init --help\`.${result.script_tag.includes('src="/') ? '' : ` On this machine it is reviewed by link and needs this tag, in development only:\n${result.script_tag}`}` : `Put this tag on its pages:\n${result.script_tag}`;
       show(ctx, result, `Added the site ${result.site.name} (${result.site.id}, ${result.site.mode}, access ${result.site.access}).\n${next}`);
@@ -296,19 +318,20 @@ const COMMANDS: Record<string, Command> = {
   },
 
   'site set': {
-    usage: 'pinshift site set <name|id> [--add-origin <origin>]... [--remove-origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off] [--name <new name>]',
+    usage: 'pinshift site set <name|id> [--add-origin <origin>]... [--remove-origin <origin>]... [--repo <path>] [--access login|link] [--mode staging|production] [--capture element|off] [--deliver session|t3] [--t3-base <ref>] [--t3-threads on|off] [--name <new name>]',
     summary: 'Change a site.',
-    options: { 'add-origin': { type: 'string', multiple: true }, 'remove-origin': { type: 'string', multiple: true }, repo: { type: 'string' }, access: { type: 'string' }, mode: { type: 'string' }, capture: { type: 'string' }, name: { type: 'string' } },
+    options: { 'add-origin': { type: 'string', multiple: true }, 'remove-origin': { type: 'string', multiple: true }, name: { type: 'string' }, ...SITE_OPTIONS },
+    help: T3_HELP,
     async run(ctx) {
       const which = one(ctx.args, 'which site', COMMANDS['site set']!.usage);
       const client = admin(ctx.io);
       const site = (await client.call<ListSitesResponse>('GET', '/api/sites')).sites.find((s) => s.id === which || s.name === which);
       if (!site) throw new CliError(`There is no site "${which}". List the sites with \`pinshift site ls\`.`);
-      const patch: Record<string, unknown> = {};
+      const patch = siteOptions(ctx.values, ctx.io.cwd);
+      if (str(ctx.values, 'name')) patch.name = str(ctx.values, 'name');
       const add = list(ctx.values, 'add-origin');
       const remove = new Set(list(ctx.values, 'remove-origin'));
       if (add.length || remove.size) patch.origins = [...new Set([...site.origins, ...add])].filter((o) => !remove.has(o));
-      for (const key of ['repo', 'access', 'mode', 'capture', 'name']) if (str(ctx.values, key)) patch[key] = str(ctx.values, key);
       if (Object.keys(patch).length === 0) throw new CliError('Nothing to change. Give at least one option, see `pinshift site set --help`.');
       const result = await client.call<SiteResponse>('PATCH', `/api/sites/${encodeURIComponent(site.id)}`, patch);
       show(ctx, result, `Changed the site: ${siteLine(result.site)}`);
@@ -372,7 +395,7 @@ const COMMANDS: Record<string, Command> = {
     ],
     async run(ctx) {
       const dir = one(ctx.args, 'the directory to write to', COMMANDS['gateway init']!.usage);
-      const result = initGateway({ dir: resolve(ctx.io.cwd, dir), hosts: list(ctx.values, 'host'), team: str(ctx.values, 'team') ?? null, aud: str(ctx.values, 'aud') ?? null, vpcService: str(ctx.values, 'vpc-service') ?? null, front: ctx.values.front === true, name: str(ctx.values, 'name') ?? 'pinshift-gateway' });
+      const result = initGateway({ dir: resolvePath(ctx.io.cwd, dir), hosts: list(ctx.values, 'host'), team: str(ctx.values, 'team') ?? null, aud: str(ctx.values, 'aud') ?? null, vpcService: str(ctx.values, 'vpc-service') ?? null, front: ctx.values.front === true, name: str(ctx.values, 'name') ?? 'pinshift-gateway' });
       show(ctx, result, describeGateway(result));
     },
   },
@@ -425,7 +448,7 @@ const COMMANDS: Record<string, Command> = {
         [
           `Attached ${formatSession(result.binding.session)} to the site ${result.site.name} (${result.site.mode}).`,
           ...(result.site.access === 'login'
-            ? [`Review address: ${result.review_link}`, 'It asks for the sign-in of the site, once per browser. After that the overlay is on every page. Notes come to the session that attached last, unless the reviewer picks another.']
+            ? [`Review address: ${result.review_link}`, `It asks for the sign-in of the site, once per browser. After that the overlay is on every page. ${attachedGets(result.site)}`]
             : [`Review link, for the reviewer only: ${result.review_link}`, 'Notes sent through it come to this session.', `If the site does not load the overlay yet, it needs this tag: ${result.script_tag}`]),
         ].join('\n'),
       );

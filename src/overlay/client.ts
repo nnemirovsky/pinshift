@@ -9,7 +9,7 @@ import type {
   SendRoundResponse,
   ServerEvent,
 } from '../shared/api.ts';
-import type { Attachment, NoteInput } from '../shared/types.ts';
+import type { Attachment, NoteInput, OpenThread } from '../shared/types.ts';
 
 export class ApiFailure extends Error {
   status: number;
@@ -23,6 +23,8 @@ export class ApiFailure extends Error {
 
 export interface Client {
   bootstrap(site: string, build: string | null): Promise<BootstrapResponse>;
+  /** The open T3 threads of the site's project. */
+  threads(site: string): Promise<OpenThread[]>;
   createNote(input: NoteInput): Promise<NoteResponse>;
   updateNote(id: string, patch: Partial<NoteInput>): Promise<NoteResponse>;
   deleteNote(id: string): Promise<void>;
@@ -79,6 +81,7 @@ export function createClient(base: string, token: () => string | null, login: bo
 
   return {
     bootstrap: (site, build) => call('GET', '/api/overlay/bootstrap', { query: { site, build } }),
+    threads: async (site) => (await call<BootstrapResponse>('GET', '/api/overlay/bootstrap', { query: { site, threads: '1' } })).threads ?? [],
     createNote: (input) => call('POST', '/api/notes', { json: input }),
     updateNote: (id, patch) => call('PATCH', `/api/notes/${encodeURIComponent(id)}`, { json: patch }),
     deleteNote: (id) => call('DELETE', `/api/notes/${encodeURIComponent(id)}`),

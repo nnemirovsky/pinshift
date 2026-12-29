@@ -24,6 +24,7 @@ A visitor who is not a reviewer does not get the overlay from a gateway at all. 
 - **From the reviewer's browser to your pinshift service**, through your own site when it has a gateway: the notes and pictures described above, with the reviewer's name.
 - **From the gateway to Cloudflare**, when you use Cloudflare Access: a request for your team's public signing keys.
 - **From your pinshift service to your coding agent**, when you configure it: a wake-up message through the T3 Code command on the same machine, or through the codecast backend you name. A wake-up holds the site name, note numbers, ids, kinds and page paths. It never holds what a reviewer wrote or text from the page.
+- **From T3 Code on the same machine to the reviewer's browser**, only for a site you switch this on for (`--t3-threads on`): the ids and titles of the open T3 threads of its project, so that the reviewer can pick one. Scripts on the reviewed page can read them too, like everything else the overlay loads.
 - **From your coding agent to whoever provides its model**: whatever the agent reads through pinshift, like anything else it reads. That is between you and that provider.
 
 Nowhere else.

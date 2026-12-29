@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { CreateTokenResponse, SiteResponse } from '../shared/api.ts';
-import type { Deliverer, Delivery, PinshiftConfig } from '../shared/config.ts';
-import type { Site } from '../shared/types.ts';
+import type { Deliverer, Delivery, PinshiftConfig, ThreadStarter } from '../shared/config.ts';
+import type { OpenThread, Site } from '../shared/types.ts';
 import { readLocalToken } from './config.ts';
 import { createService } from './index.ts';
 
@@ -42,6 +42,10 @@ export interface TestService {
   dataDir: string;
   api<T>(method: string, path: string, opts?: { token?: string; body?: unknown; headers?: Record<string, string> }): Promise<{ status: number; json: T }>;
   deliveries: Delivery[];
+  /** Every T3 thread the service asked for. The first is `new-thread-1`. */
+  starts: Array<Parameters<ThreadStarter['start']>[0]>;
+  /** What T3 lists as open. Tests change it. */
+  threads: OpenThread[];
   close(): Promise<void>;
 }
 
@@ -59,11 +63,20 @@ function freePort(): Promise<number> {
 export async function startTestService(opts: TestServiceOptions = {}): Promise<TestService> {
   const dataDir = mkdtempSync(join(tmpdir(), 'pinshift-test-'));
   const deliveries: Delivery[] = [];
+  const starts: TestService['starts'] = [];
+  const threads: OpenThread[] = [];
   const recorder: Deliverer = {
     supports: () => true,
     deliver: async (delivery) => {
       deliveries.push(delivery);
       return { ok: true, detail: 'recorded by the test service' };
+    },
+    t3: {
+      start: async (request) => {
+        const id = `new-thread-${starts.push(request)}`;
+        return { ok: true, session: { provider: 't3', id, label: request.title }, detail: 'started by the test service' };
+      },
+      threads: async () => ({ ok: true, threads }),
     },
   };
   const port = await freePort();
@@ -109,7 +122,7 @@ export async function startTestService(opts: TestServiceOptions = {}): Promise<T
     const reviewerCookie = (entry.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     if (!reviewerToken || !reviewerCookie) throw new Error('The test review link did not hand out a page token.');
     const site = opts.access === 'login' ? (await api<SiteResponse>('PATCH', `/api/sites/${created.json.site.id}`, { token: adminToken, body: { access: 'login' } })).json.site : created.json.site;
-    return { url, adminToken, agentToken, site, reviewerToken, reviewLink: link.json.review_link, reviewerCookie, dataDir, api, deliveries, close };
+    return { url, adminToken, agentToken, site, reviewerToken, reviewLink: link.json.review_link, reviewerCookie, dataDir, api, deliveries, starts, threads, close };
   } catch (error) {
     await close();
     throw error;

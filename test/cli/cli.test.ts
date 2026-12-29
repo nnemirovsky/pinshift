@@ -62,6 +62,11 @@ test('the whole loop from the command line, against a running service', async ()
   const set = JSON.parse(ok(await run(['site', 'set', 'shop', '--add-origin', 'http://localhost:5173', '--remove-origin', 'https://*.shop.pages.dev', '--capture', 'element', '--json']), 'site set').stdout) as SiteResponse;
   assert.deepEqual(set.site.origins, ['https://shop.example.com', 'http://localhost:5173']);
   assert.equal(set.site.capture, 'element');
+  // The service runs in another directory, so a path goes to it in full.
+  const t3 = JSON.parse(ok(await run(['site', 'set', 'shop', '--repo', '.', '--deliver', 't3', '--t3-base', 'origin/main', '--t3-threads', 'on', '--json']), 'site set t3').stdout) as SiteResponse;
+  assert.deepEqual([t3.site.repo, t3.site.deliver, t3.site.t3_base, t3.site.t3_threads], [process.cwd(), 't3', 'origin/main', true]);
+  assert.match(ok(await run(['site', 'ls']), 'site ls t3').stdout, /deliver t3 from origin\/main {2}t3-threads on/);
+  assert.match((await run(['site', 'set', 'shop', '--t3-threads', 'yes'])).stderr, /must be on or off/);
   const sites = ok(await run(['site', 'ls']), 'site ls');
   assert.match(sites.stdout, /^test\s+s_\S+\s+staging/m);
   assert.match(sites.stdout, /^shop\s+s_\S+\s+production/m);

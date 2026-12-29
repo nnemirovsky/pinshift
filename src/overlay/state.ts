@@ -1,7 +1,8 @@
 // What the overlay knows, in one place. Parts subscribe and redraw themselves.
 
+import { formatSession, parseSession } from '../shared/api.ts';
 import type { BootstrapResponse } from '../shared/api.ts';
-import type { Note, PageContext } from '../shared/types.ts';
+import type { Note, OpenThread, PageContext, SessionRef } from '../shared/types.ts';
 import { BUILD_META_NAME } from '../shared/types.ts';
 
 export type View = 'hidden' | 'puck' | 'open';
@@ -32,6 +33,8 @@ export interface State {
   path: string;
   /** `auto`, or `provider:id` the reviewer picked under "Deliver to". */
   target: string;
+  /** Open T3 threads to pick from, null until they are listed. */
+  threads: OpenThread[] | null;
   /** True once the token was refused. */
   expired: boolean;
   /** The login ended right after it was accepted, so another sign-in would end the same way. */
@@ -89,6 +92,26 @@ export class Store {
   /** Whether what is sent waits for a confirmation in a pinshift tab. */
   get confirms(): boolean {
     return this.state.boot?.confirm === true;
+  }
+
+  /** What "Deliver to" lists besides Automatic: the attached sessions, then the open T3 threads that are not among them. */
+  choices(): Array<{ session: SessionRef; branch: string | null; waiting: boolean }> {
+    const threads = this.state.threads ?? [];
+    const same = (a: SessionRef, b: SessionRef) => a.provider === b.provider && a.id === b.id;
+    const bound = (this.state.boot?.bindings ?? []).map((b) => {
+      const thread = threads.find((t) => same(t.session, b.session));
+      return { session: thread?.session ?? b.session, branch: b.branch, waiting: thread?.waiting ?? false };
+    });
+    return [...bound, ...threads.filter((t) => !bound.some((b) => same(b.session, t.session))).map((t) => ({ ...t, branch: null }))];
+  }
+
+  /** The picked session, null for Automatic. A pick that is not offered any more counts as Automatic, as the menu shows it. */
+  picked(): SessionRef | null {
+    const session = parseSession(this.state.target);
+    if (!session) return null;
+    const offered = this.choices().some((c) => formatSession(c.session) === this.state.target && !c.waiting);
+    const unlisted = session.provider === 't3' && this.state.boot?.site.t3_threads === true && this.state.threads === null;
+    return offered || unlisted ? session : null;
   }
 
   /** Notes on the page the reviewer is looking at, in pin order. */

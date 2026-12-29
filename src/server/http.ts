@@ -327,7 +327,7 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
       html(ctx.res, 200, sentPage(await core.confirmSubmit(id(ctx), cookieOf(ctx.req, cookieName), origin, form)));
     },
 
-    bootstrap: async (ctx) => reply(ctx, 200, await core.bootstrap(need(ctx), query(ctx, 'site'), query(ctx, 'build') || null)),
+    bootstrap: async (ctx) => reply(ctx, 200, await core.bootstrap(need(ctx), query(ctx, 'site'), query(ctx, 'build') || null, query(ctx, 'threads') === '1')),
     events: eventStream,
     createNote: async (ctx) => {
       const body = await readJson(ctx.req);
@@ -372,8 +372,8 @@ export function createHttpHandler(options: HttpOptions): { handle(req: IncomingM
     listRounds: async (ctx) => reply(ctx, 200, core.listRounds(need(ctx), query(ctx, 'site'))),
     mcp: async (ctx) => handleMcpRequest(core, need(ctx), options.skills, ctx.req, ctx.res, await readJson(ctx.req)),
 
-    createSite: async (ctx) => reply(ctx, 201, core.createSite(await readJson(ctx.req))),
-    updateSite: async (ctx) => reply(ctx, 200, core.updateSite(id(ctx), await readJson(ctx.req))),
+    createSite: async (ctx) => reply(ctx, 201, await core.createSite(await readJson(ctx.req))),
+    updateSite: async (ctx) => reply(ctx, 200, await core.updateSite(id(ctx), await readJson(ctx.req))),
     createToken: async (ctx) => reply(ctx, 201, core.createToken(await readJson(ctx.req))),
     listTokens: async (ctx) => reply(ctx, 200, core.listTokens()),
     revokeToken: async (ctx) => reply(ctx, 200, core.revokeToken(id(ctx))),

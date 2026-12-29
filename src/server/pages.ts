@@ -130,7 +130,14 @@ export function confirmPage(view: ConfirmView, publicUrl: string): string {
       return `<label class="choice"><input type="radio" name="target" value="${esc(binding.id)}"${checked ? ' checked' : ''}> <span>${esc(binding.session.label ?? formatSession(binding.session))} <span class="soft">${esc(formatSession(binding.session))}${extra ? ` · ${esc(extra)}` : ''}</span></span></label>`;
     })
     .join('\n');
-  const none = `<label class="choice"><input type="radio" name="target" value="none"${target ? '' : ' checked'}> <span>No session, leave in the inbox</span></label>`;
+  const threads = view.threads
+    .map((thread) => {
+      const checked = target && target.provider === thread.session.provider && target.id === thread.session.id;
+      return `<label class="choice"><input type="radio" name="target" value="${esc(formatSession(thread.session))}"${checked ? ' checked' : ''}${thread.waiting ? ' disabled' : ''}> <span>${esc(thread.session.label ?? thread.session.id)} <span class="soft">T3 Code${thread.waiting ? ', waits for an answer' : ''}</span></span></label>`;
+    })
+    .join('\n');
+  const fresh = view.new_thread ? `<label class="choice"><input type="radio" name="target" value="new"${view.new_thread.picked ? ' checked' : ''}> <span>A new T3 Code thread</span></label>` : '';
+  const none = `<label class="choice"><input type="radio" name="target" value="none"${target || view.new_thread?.picked ? '' : ' checked'}> <span>No session, leave in the inbox</span></label>`;
   const count = view.items.length;
   return page(
     'Confirm what you send',
@@ -142,7 +149,7 @@ export function confirmPage(view: ConfirmView, publicUrl: string): string {
 <h2>${count === 1 ? 'One item' : `${count} items`}</h2>
 ${view.items.map((item) => itemBlock(item, publicUrl)).join('\n')}
 <h2>Send to</h2>
-${sessions}
+${[fresh, sessions, threads].filter(Boolean).join('\n')}
 ${none}
 ${view.items.some((item) => item.pending.kind !== 'send') ? '<p class="soft">This choice is for new notes. A message or a note sent back goes to the session that already has that note.</p>' : ''}
 <button type="submit">Send</button>
@@ -156,7 +163,9 @@ export function sentPage(result: ConfirmResult): string {
   if (result.messages > 0) parts.push(result.messages === 1 ? 'one message' : `${result.messages} messages`);
   if (result.reopens > 0) parts.push(result.reopens === 1 ? 'one note sent back' : `${result.reopens} notes sent back`);
   const what = parts.length > 0 ? `Sent: ${parts.join(', ')}.` : 'Nothing was sent.';
-  const where = result.round?.target
+  const where = result.round?.routed_by === 'site'
+    ? ` ${result.round.delivery.status === 'sent' ? 'A new T3 Code thread has them.' : result.round.delivery.detail}`
+    : result.round?.target
     ? ` ${result.round.delivery.status === 'sent' ? 'The session was told.' : 'The session could not be woken, so it sees them the next time it looks.'}`
     : result.sent_notes > 0
       ? ' They wait in the inbox.'

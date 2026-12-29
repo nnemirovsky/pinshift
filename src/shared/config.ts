@@ -1,6 +1,6 @@
 // The service's configuration file and the seam between the service and the wake-up adapters.
 
-import type { SessionProvider, SessionRef } from './types.ts';
+import type { OpenThread, SessionProvider, SessionRef } from './types.ts';
 
 /** `~/.config/pinshift/config.json`, mode 600. Every field has a default. */
 export interface PinshiftConfig {
@@ -82,4 +82,16 @@ export interface Deliverer {
   /** Whether an adapter for this provider is configured. */
   supports(provider: SessionProvider): boolean;
   deliver(delivery: Delivery): Promise<DeliveryResult>;
+  /** T3 Code's part beyond waking a thread. Missing when its adapter is not configured. */
+  t3?: ThreadStarter;
 }
+
+export interface ThreadStarter {
+  /** Starts one thread with this message. Never repeated by itself: T3 has no key that would make a second try safe. */
+  start(request: { project: string; base: string; title: string; body: string }): Promise<StartResult>;
+  /** The threads of a project that are not settled, newest first. */
+  threads(project: string): Promise<{ ok: true; threads: OpenThread[] } | { ok: false; detail: string }>;
+}
+
+/** `detail` is a sentence for the reviewer, as in DeliveryResult. */
+export type StartResult = { ok: true; session: SessionRef; detail: string } | { ok: false; detail: string };

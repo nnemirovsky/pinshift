@@ -7,10 +7,12 @@ import type {
   Note,
   NoteInput,
   NoteStatus,
+  OpenThread,
   Round,
   SessionRef,
   Site,
   SiteAccess,
+  SiteDelivery,
   SiteMode,
   CaptureMode,
   TokenInfo,
@@ -78,7 +80,11 @@ export const ROUTES = {
   confirmSubmit: { method: 'POST', path: '/confirm/:id', who: 'public' },
 
   // overlay (reviewer)
-  /** Everything the overlay needs on load. Query: `site`, `build` (the page's commit, may be empty). */
+  /**
+   * Everything the overlay needs on load. Query: `site`, `build` (the page's commit, may be empty), `threads` (1: also
+   * the open T3 threads, which take a second or two to list). Not a route of its own, because a site's gateway passes
+   * on only the routes it was built with.
+   */
   bootstrap: { method: 'GET', path: '/api/overlay/bootstrap', who: 'reviewer' },
   /** Server-sent events for one site. Read with fetch, so the token travels in the header. Query: `site`. */
   events: { method: 'GET', path: '/api/events', who: 'reviewer' },
@@ -148,8 +154,12 @@ export interface BootstrapResponse {
   notes: Note[];
   /** Sessions the reviewer can pick under "Deliver to". The first is the default. */
   bindings: Binding[];
-  /** Where this reviewer's notes go when they pick nothing. */
+  /** Where this reviewer's notes go when they pick nothing. Null with `new_thread`, and when they wait for whoever lists them. */
   default_target: SessionRef | null;
+  /** Picking nothing starts a new T3 thread for the round. */
+  new_thread: boolean;
+  /** Open T3 threads the reviewer can pick too. Null when they were not asked for, or the site does not offer them. */
+  threads: OpenThread[] | null;
   /** Cursor for the event stream. */
   cursor: number;
 }
@@ -287,6 +297,12 @@ export interface CreateSiteRequest {
   capture?: CaptureMode;
   /** Default `login`, or `link` when every origin is on this machine. */
   access?: SiteAccess;
+  /** Default `session`. `t3` needs `repo` and the T3 adapter. */
+  deliver?: SiteDelivery;
+  /** Default: the default branch of the repository's `origin`. */
+  t3_base?: string | null;
+  /** Default false. */
+  t3_threads?: boolean;
 }
 export interface SiteResponse {
   site: Site;
@@ -352,6 +368,13 @@ export function parseSession(text: string | null | undefined): SessionRef | null
 
 export function formatSession(session: SessionRef): string {
   return `${session.provider}:${session.id}`;
+}
+
+/** For a session that attached to a site with a sign-in: which notes it will get. */
+export function attachedGets(site: Site): string {
+  return site.deliver === 't3'
+    ? 'Each round on this site starts a new T3 Code thread, so notes come to this session only when the reviewer picks it under "Deliver to".'
+    : 'Notes come to the session that attached last, unless the reviewer picks another.';
 }
 
 /** Limits the service enforces. */

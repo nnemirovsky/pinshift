@@ -1,6 +1,6 @@
 {
   "name": "pinshift",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Review a deployed web UI in a real browser: pin notes, retype text, tweak styles, move things, and hand the round to a coding agent that reports back.",
   "type": "module",
   "license": "MIT",

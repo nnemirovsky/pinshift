@@ -64,13 +64,16 @@ export function openPanel(ctx: Ctx, onClose: () => void): NotesPanel {
     const seg = (items: Array<[string, string, number]>, current: string, set: (v: string) => void, cls: string) =>
       h('div', { class: cls, role: 'group' }, items.map(([value, text, n]) => h('button', { type: 'button', 'aria-pressed': String(value === current), onclick: () => (set(value), redraw()) }, text, cls === 'filters' ? h('b', null, String(n)) : ` ${n}`)));
 
+    const picked = store.picked();
     const select = h(
       'select',
       { id: 'ps-deliver', onchange: (e: Event) => store.set({ target: (e.target as HTMLSelectElement).value }) },
-      h('option', { value: 'auto' }, boot?.default_target ? `Automatic: ${sessionLabel(boot.default_target)}` : 'Automatic: whoever picks them up'),
-      (boot?.bindings ?? []).map((b) => h('option', { value: formatSession(b.session) }, sessionLabel(b.session) + (b.branch ? `, ${b.branch}` : ''))),
+      h('option', { value: 'auto' }, boot?.default_target ? `Automatic: ${sessionLabel(boot.default_target)}` : boot?.new_thread ? 'Automatic: a new T3 Code thread' : 'Automatic: whoever picks them up'),
+      store.choices().map((c) => h('option', { value: formatSession(c.session), disabled: c.waiting }, sessionLabel(c.session) + (c.branch ? `, ${c.branch}` : '') + (c.waiting ? ' (waits for an answer)' : ''))),
+      // Picked earlier, and the list of threads is still on its way.
+      picked && !store.choices().some((c) => formatSession(c.session) === formatSession(picked)) ? h('option', { value: formatSession(picked) }, sessionLabel(picked)) : null,
     ) as HTMLSelectElement;
-    select.value = [...select.options].some((o) => o.value === store.state.target) ? store.state.target : 'auto';
+    select.value = picked ? formatSession(picked) : 'auto';
 
     const sendLabel = sendable.length
       ? store.confirms

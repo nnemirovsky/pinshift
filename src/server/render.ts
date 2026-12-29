@@ -231,11 +231,12 @@ function wakeLine(note: Note): string {
 }
 
 /** A round was sent. Numbers, kinds and page paths only: no words a reviewer typed and none copied from a page. */
-export function renderRoundWake(site: Site, round: Round, notes: Note[]): WakeText {
+export function renderRoundWake(site: Site, round: Round, notes: Note[], started = false): WakeText {
   const count = notes.length;
   const title = `pinshift: ${count} note${count === 1 ? '' : 's'} on ${site.name}`;
   const lines = [
     `${count} review note${count === 1 ? ' is' : 's are'} waiting for you on ${site.name} (round ${round.id}).`,
+    ...(started ? ['pinshift started this thread for them: the site is set up to give each round a thread of its own. What the reviewer says about these notes later comes here too.'] : []),
     ...notes.slice(0, 40).map(wakeLine),
     ...(notes.length > 40 ? [`- and ${notes.length - 40} more`] : []),
     '',
