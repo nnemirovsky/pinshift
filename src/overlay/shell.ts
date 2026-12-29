@@ -1,7 +1,7 @@
 // The puck, the dock it opens into, and the toasts. On a narrow screen the dock is a bottom sheet.
 
 import { GATEWAY_PATH } from '../shared/api.ts';
-import { ic, type Ctx } from './ctx.ts';
+import { ic, pullDown, type Ctx } from './ctx.ts';
 import { clamp, h, viewport } from './dom.ts';
 import type { IconName } from './icons.ts';
 import type { Mode } from './state.ts';
@@ -184,6 +184,7 @@ export function createShell(ctx: Ctx, hooks: ShellHooks): Shell {
         h('button', { type: 'button', onclick: hooks.hide }, ic('hide', 16), 'Hide'),
       ),
     );
+    pullDown(sheet, () => store.set({ view: 'puck' }));
     holder.replaceChildren(sheet);
   };
 

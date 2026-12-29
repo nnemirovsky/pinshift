@@ -1,7 +1,7 @@
 {
   "name": "pinshift",
   "description": "Review a deployed web UI in a real browser and hand the notes to the coding agent: read, claim, fix and report review notes, wake up when new ones arrive, and put the overlay on a site",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": {
     "name": "Nikita Nemirovsky"
   },

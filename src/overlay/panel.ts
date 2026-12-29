@@ -3,7 +3,7 @@
 import { formatSession } from '../shared/api.ts';
 import type { Note } from '../shared/types.ts';
 import { describe } from './anchor.ts';
-import { KIND_LABEL, editLines, ic, pinFace, sessionLabel, statusText, type Ctx } from './ctx.ts';
+import { KIND_LABEL, editLines, ic, pullDown, pinFace, sessionLabel, statusText, type Ctx } from './ctx.ts';
 import { clear, h } from './dom.ts';
 
 type Scope = 'page' | 'site';
@@ -111,6 +111,7 @@ export function openPanel(ctx: Ctx, onClose: () => void): NotesPanel {
     },
     redraw,
   };
+  pullDown(panel, () => api.close(), '.sheetform > .grabber, .sheetform > .head');
   redraw();
   return api;
 }
