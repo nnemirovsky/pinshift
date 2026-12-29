@@ -29,6 +29,7 @@ interface Rig {
 interface RigOptions {
   /** The page to serve in place of the billing demo. `<!--PINSHIFT-->` marks where the tag goes. */
   html?: string;
+  repo?: string;
   /** Extra response headers of the page, given the service's address. */
   headers?: (serviceUrl: string) => Record<string, string>;
 }
@@ -42,7 +43,7 @@ async function rig(mode: 'staging' | 'production', options: RigOptions = {}): Pr
   });
   await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
   const siteUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
-  const service = await startTestService({ origins: [siteUrl], mode });
+  const service = await startTestService({ origins: [siteUrl], mode, repo: options.repo ?? null });
   tag = `<script src="${service.url}/pinshift.js" data-site="${service.site.id}" data-shadow="open" async></script>`;
   extra = options.headers?.(service.url) ?? {};
   return {
@@ -452,6 +453,56 @@ for (const [name, engine] of [['webkit', webkit], ['chromium', chromium]] as Arr
         const anchor = (await r.notes())[0]!.anchor!;
         assert.equal(anchor.css, '[data-testid="plan.manage\\\\\\"now\\"\\a or later"]', 'nothing else is escaped');
         assert.equal(await page.evaluate((css) => document.querySelector(css)?.textContent?.trim(), anchor.css), 'Manage plan');
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+        await r.close();
+      }
+    });
+
+    test('Deliver to: a new T3 thread by default, or any open one', async () => {
+      const r = await rig('staging', { repo: '/srv/shop' });
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      const errors = pageErrors(page);
+      try {
+        r.service.threads.push({ session: { provider: 't3', id: 'open-1', label: 'Header work' }, waiting: false }, { session: { provider: 't3', id: 'asks', label: 'Asks' }, waiting: true });
+        const set = await r.service.api('PATCH', `/api/sites/${r.service.site.id}`, { token: r.service.adminToken, body: { deliver: 't3', t3_base: 'origin/main', t3_threads: true } });
+        assert.equal(set.status, 200);
+        await page.goto(`${r.siteUrl}/#pinshift=${r.service.reviewerToken}`);
+        await page.locator('.puck-btn').click();
+        const write = async (text: string) => {
+          await page.keyboard.press('c');
+          await page.locator('#manage').click({ force: true });
+          await page.locator('.slip textarea').fill(text);
+          await page.getByRole('button', { name: 'Add note' }).click();
+          await page.locator('.pin.draft').first().waitFor();
+          await page.keyboard.press('b');
+          await page.keyboard.press('n');
+        };
+        await write('Wider.');
+        const menu = page.locator('#ps-deliver');
+        await menu.locator('option', { hasText: 'Header work' }).waitFor({ state: 'attached' });
+        assert.deepEqual(await menu.locator('option').evaluateAll((all) => (all as HTMLOptionElement[]).map((o) => [o.textContent, o.disabled])), [
+          ['Automatic: a new T3 Code thread', false],
+          ['T3 Code, Header work', false],
+          ['T3 Code, Asks (waits for an answer)', true],
+        ]);
+        await page.locator('.deliver .btn.pink').click();
+        await page.locator('.toast', { hasText: 'Sent 1 to a new T3 Code thread.' }).waitFor();
+        assert.equal(r.service.starts.length, 1);
+
+        // A pick is kept across a reload, also while the threads are still being listed.
+        await menu.selectOption({ label: 'T3 Code, Header work' });
+        await page.reload();
+        await page.locator('.dock').waitFor();
+        await write('Taller.');
+        await menu.locator('option', { hasText: 'Header work' }).waitFor({ state: 'attached' });
+        assert.equal(await menu.inputValue(), 't3:open-1');
+        await page.locator('.deliver .btn.pink').click();
+        await page.locator('.pin.draft').first().waitFor({ state: 'detached' });
+        assert.deepEqual(r.service.deliveries.map((d) => d.target.id), ['open-1']);
+        assert.equal(r.service.starts.length, 1);
         assert.deepEqual(errors, []);
       } finally {
         await context.close();

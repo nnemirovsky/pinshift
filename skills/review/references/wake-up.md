@@ -21,6 +21,8 @@ Whatever the case, the wake-up text holds only the site, the round, and each not
 
 The service pushes a message into the session when a round is sent, a note is sent back, or the reviewer writes in a thread. Nothing has to run in the session. End the turn after handing over the link.
 
+A site can be set to start a new T3 Code thread for each round. If your thread began with a pinshift message, it is one of those: the notes in it are yours, and what the reviewer says about them later comes to this thread.
+
 If the reviewer's panel says the round could not be delivered, the adapter is not configured on the machine the service runs on. The notes are not lost: `pinshift_list` shows them.
 
 ## Claude Code with the plugin: the monitor
@@ -82,5 +84,6 @@ Do not wrap it in a loop with `sleep`, and do not run it in the foreground: a fo
 
 - `pinshift status` says whether the service is reachable and what waits.
 - `pinshift_list` with `mine: true` shows what is routed to this session. An empty list with notes on the site means they were routed elsewhere: the reviewer's panel has a "Deliver to" choice, and a link made with `pinshift link` is tied to no session at all.
-- The reviewer is offered only sessions that attached to the site and called the service in the last 14 days. A session that was away longer drops out of "Deliver to" until its next call, so attach again (or list the notes) when coming back to an old review.
+- On a site set to `deliver t3` (`pinshift site ls` shows it), a round goes to a new T3 Code thread unless the reviewer picks a session.
+- The reviewer is offered only sessions that attached to the site and called the service in the last 14 days. A session that was away longer drops out of "Deliver to" until its next call, so attach again (or list the notes) when coming back to an old review. A site with `t3-threads on` also offers the open T3 Code threads of its project, attached or not.
 - On a site in production mode a round waits until the reviewer confirms it on the service's own page. Until then nothing is routed.

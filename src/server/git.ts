@@ -1,4 +1,4 @@
-// The two questions the service asks a repository. Arguments go to git as a list, never through a shell,
+// The questions the service asks a repository. Arguments go to git as a list, never through a shell,
 // and every value that came from a page is checked before it gets there.
 
 import { execFile } from 'node:child_process';
@@ -41,6 +41,12 @@ export async function codecastSessionOf(repo: string, commit: string, depth = 20
     if (value && /^[\x21-\x7e]{1,200}$/.test(value)) return value;
   }
   return null;
+}
+
+/** What `origin` calls its default branch, as `origin/main`. Null without a remote, or when the clone never recorded it. */
+export async function originDefaultBranch(repo: string): Promise<string | null> {
+  const result = await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+  return result.code === 0 ? result.stdout.trim() || null : null;
 }
 
 /** Same commit, when one of the two may be an abbreviation of the other. */

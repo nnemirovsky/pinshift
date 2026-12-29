@@ -174,7 +174,7 @@ A reviewer sends a round minutes or hours after the agent is done. What brings t
 
 | Session | How |
 |---|---|
-| T3 Code | The service sends a message into the thread through the `t3` command. See [docs/t3.md](docs/t3.md). |
+| T3 Code | The service sends a message into the thread through the `t3` command. A site can also start a new thread for each round. See [docs/t3.md](docs/t3.md). |
 | codecast | The service sends a message through the `cast` command, or codecast's API. A codecast mod also shows the notes inside codecast. See [docs/codecast.md](docs/codecast.md). |
 | Claude Code | The session picks its notes up itself: a plugin monitor running `pinshift watch` by default, a channel when started with one, or `pinshift wait` in the background. See [docs/claude-code.md](docs/claude-code.md). |
 | Anything else | `pinshift_wait`, or list when told. |

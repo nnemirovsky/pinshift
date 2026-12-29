@@ -40,6 +40,9 @@ create table if not exists sites (
   origins text not null,
   repo text,
   access text not null default 'link',
+  deliver text not null default 'session',
+  t3_base text,
+  t3_threads integer not null default 0,
   created_at text not null
 );
 create table if not exists tokens (
@@ -256,6 +259,9 @@ function siteOf(row: Row): Site {
     origins: json<string[]>(row.origins, []),
     repo: text(row.repo),
     access: row.access === 'login' ? 'login' : 'link',
+    deliver: row.deliver === 't3' ? 't3' : 'session',
+    t3_base: text(row.t3_base),
+    t3_threads: row.t3_threads === 1,
     created_at: row.created_at as string,
   };
 }
@@ -339,6 +345,10 @@ export class Store {
     // A data directory from before sites had an access setting: those sites were all opened by review links.
     const columns = this.db.prepare('pragma table_info(sites)').all() as Array<{ name: string }>;
     if (!columns.some((c) => c.name === 'access')) this.db.exec("alter table sites add column access text not null default 'link'");
+    // From before a site could start T3 threads.
+    if (!columns.some((c) => c.name === 'deliver')) {
+      this.transaction(() => this.db.exec("alter table sites add column deliver text not null default 'session'; alter table sites add column t3_base text; alter table sites add column t3_threads integer not null default 0"));
+    }
   }
 
   close(): void {
@@ -397,10 +407,10 @@ export class Store {
 
   // --- sites ---
 
-  createSite(input: { name: string; origins: string[]; repo: string | null; mode: SiteMode; capture: CaptureMode; access: SiteAccess }): Site {
-    const site: Site = { id: shortId('s', 8), name: input.name, mode: input.mode, capture: input.capture, origins: input.origins, repo: input.repo, access: input.access, created_at: now() };
+  createSite(input: Omit<Site, 'id' | 'created_at'>): Site {
+    const site: Site = { ...input, id: shortId('s', 8), created_at: now() };
     this.run(
-      'insert into sites (id, name, mode, capture, origins, repo, access, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)',
+      'insert into sites (id, name, mode, capture, origins, repo, access, deliver, t3_base, t3_threads, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       site.id,
       site.name,
       site.mode,
@@ -408,24 +418,31 @@ export class Store {
       JSON.stringify(site.origins),
       site.repo,
       site.access,
+      site.deliver,
+      site.t3_base,
+      site.t3_threads ? 1 : 0,
       site.created_at,
     );
     return site;
   }
 
-  updateSite(id: string, patch: { name?: string; origins?: string[]; repo?: string | null; mode?: SiteMode; capture?: CaptureMode; access?: SiteAccess }): Site | null {
+  updateSite(id: string, patch: Partial<Omit<Site, 'id' | 'created_at'>>): Site | null {
     const current = this.getSite(id);
     if (!current) return null;
-    const next: Site = {
-      ...current,
-      ...(patch.name !== undefined ? { name: patch.name } : {}),
-      ...(patch.origins !== undefined ? { origins: patch.origins } : {}),
-      ...(patch.repo !== undefined ? { repo: patch.repo } : {}),
-      ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
-      ...(patch.capture !== undefined ? { capture: patch.capture } : {}),
-      ...(patch.access !== undefined ? { access: patch.access } : {}),
-    };
-    this.run('update sites set name = ?, mode = ?, capture = ?, origins = ?, repo = ?, access = ? where id = ?', next.name, next.mode, next.capture, JSON.stringify(next.origins), next.repo, next.access, id);
+    const next: Site = { ...current, ...patch };
+    this.run(
+      'update sites set name = ?, mode = ?, capture = ?, origins = ?, repo = ?, access = ?, deliver = ?, t3_base = ?, t3_threads = ? where id = ?',
+      next.name,
+      next.mode,
+      next.capture,
+      JSON.stringify(next.origins),
+      next.repo,
+      next.access,
+      next.deliver,
+      next.t3_base,
+      next.t3_threads ? 1 : 0,
+      id,
+    );
     return next;
   }
 
@@ -836,6 +853,10 @@ export class Store {
       round.routed_by,
       JSON.stringify(round.delivery),
     );
+  }
+
+  setRoundTarget(id: string, target: SessionRef): void {
+    this.run('update rounds set target = ? where id = ?', JSON.stringify(target), id);
   }
 
   setRoundDelivery(id: string, delivery: Round['delivery']): void {

@@ -3,7 +3,7 @@
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import { GATEWAY_PATH, LIMITS, canTransition, formatSession, parseSession } from '../shared/api.ts';
 import type {
@@ -18,11 +18,11 @@ import type {
   SiteResponse,
   WaitResponse,
 } from '../shared/api.ts';
-import type { Deliverer, PinshiftConfig } from '../shared/config.ts';
+import type { Deliverer, PinshiftConfig, StartResult } from '../shared/config.ts';
 import { ACTIVE_STATUSES } from '../shared/types.ts';
-import type { Actor, Attachment, Binding, CaptureMode, Note, NoteInput, NoteStatus, Round, SessionRef, Site, SiteAccess, SiteMode, TokenInfo, TokenKind } from '../shared/types.ts';
+import type { Actor, Attachment, Binding, CaptureMode, Note, NoteInput, NoteStatus, OpenThread, Round, SessionRef, Site, SiteAccess, SiteDelivery, SiteMode, TokenInfo, TokenKind } from '../shared/types.ts';
 import { ApiFailure, badRequest, conflict, forbidden, notFound, tooLarge, unauthorized } from './errors.ts';
-import { codecastSessionOf, isAncestor, looksLikeCommit, sameCommit } from './git.ts';
+import { codecastSessionOf, isAncestor, looksLikeCommit, originDefaultBranch, sameCommit } from './git.ts';
 import type { Hub } from './hub.ts';
 import { now, shortId } from './ids.ts';
 import { renderNoteWake, renderRoundWake } from './render.ts';
@@ -70,7 +70,11 @@ export interface ConfirmView {
   reviewer: string;
   items: ConfirmItem[];
   bindings: Binding[];
+  /** Open T3 threads that are not among the bindings, when the site offers them. */
+  threads: OpenThread[];
   default_target: SessionRef | null;
+  /** The site starts a T3 thread per round. `picked` when that is what happens unless the reviewer chooses otherwise. */
+  new_thread: { picked: boolean } | null;
   csrf: string;
   state: string;
 }
@@ -95,6 +99,8 @@ const STAGING_TOKEN_MS = 30 * 24 * 3600 * 1000;
 const PRODUCTION_TOKEN_MS = 8 * 3600 * 1000;
 export const REVIEWER_SESSION_MS = 90 * 24 * 3600 * 1000;
 const DELIVERY_TIMEOUT_MS = 30_000;
+/** Listing T3 threads takes a second or two, and every open page asks. */
+const THREADS_FRESH_MS = 10_000;
 
 function sameSession(a: SessionRef | null, b: SessionRef | null): boolean {
   return !!a && !!b && a.provider === b.provider && a.id === b.id;
@@ -143,6 +149,7 @@ export class Core {
   private queued: EventRow[] | null = null;
   private readonly waiters = new Set<() => void>();
   private closed = false;
+  private readonly threadLists = new Map<string, { at: number; list: Promise<OpenThread[]> }>();
 
   constructor(deps: CoreDeps) {
     this.store = deps.store;
@@ -404,6 +411,8 @@ export class Core {
   private async route(site: Site, explicit: SessionRef | null, linked: Binding | null, build: string | null): Promise<{ target: SessionRef | null; routed_by: Round['routed_by'] }> {
     if (explicit) return { target: explicit, routed_by: 'reviewer' };
     if (linked) return { target: linked.session, routed_by: 'link' };
+    // Before the commit rules: they would hand the round to a session that has other work in its context.
+    if (site.deliver === 't3') return { target: null, routed_by: 'site' };
     const bindings = this.offered(site.id);
     if (build) {
       const byCommit = bindings.find((b) => sameCommit(b.commit, build));
@@ -426,18 +435,43 @@ export class Core {
     return null;
   }
 
-  /** The explicit target has to be a session attached to the site: a page cannot name an arbitrary session. */
-  private explicitTarget(site: Site, value: unknown): SessionRef | null {
+  /** The open T3 threads of the site's project. None when the site does not offer them or T3 does not answer. */
+  private openThreads(site: Site): Promise<OpenThread[]> {
+    const { t3 } = this.deliverer;
+    const { repo } = site;
+    if (!site.t3_threads || !repo || !t3) return Promise.resolve([]);
+    const known = this.threadLists.get(repo);
+    if (known && Date.now() - known.at < THREADS_FRESH_MS) return known.list;
+    const list = t3.threads(repo).then(
+      (result) => {
+        if (result.ok) return result.threads;
+        this.log(`threads site=${site.name} ${result.detail}`);
+        return [];
+      },
+      () => [],
+    );
+    this.threadLists.set(repo, { at: Date.now(), list });
+    return list;
+  }
+
+  /** The explicit target has to be a session the site offers: a page cannot name an arbitrary session. */
+  private async explicitTarget(site: Site, value: unknown): Promise<SessionRef | null> {
     const session = parseSessionObject(value, 'target');
     if (!session) return null;
     const binding = this.store.findBinding(site.id, session);
+    if (!binding && session.provider === 't3' && site.t3_threads) {
+      const open = (await this.openThreads(site)).find((t) => sameSession(t.session, session));
+      if (open?.waiting) throw conflict(`The T3 thread "${open.session.label ?? open.session.id}" waits for an answer and would take the notes as that answer. Answer it first, or pick another.`);
+      if (open) return open.session;
+      throw badRequest('That T3 thread is not open any more. Pick another under "Deliver to".');
+    }
     if (!binding) throw badRequest(`${formatSession(session)} is not attached to the site "${site.name}". Pick one of the sessions the site lists, or let the service route the round.`);
     return binding.session;
   }
 
   // ---------------------------------------------------------------- overlay (reviewer)
 
-  async bootstrap(auth: Auth, siteParam: string | null, build: string | null): Promise<BootstrapResponse> {
+  async bootstrap(auth: Auth, siteParam: string | null, build: string | null, withThreads = false): Promise<BootstrapResponse> {
     const site = this.siteFor(auth, siteParam);
     const drafts = this.seesDrafts(auth, false);
     const statuses = ALL_STATUSES.filter((s) => s !== 'dropped' && (drafts || s !== 'draft'));
@@ -460,6 +494,8 @@ export class Core {
       notes,
       bindings,
       default_target: routed.target,
+      new_thread: routed.routed_by === 'site',
+      threads: withThreads && site.t3_threads ? await this.openThreads(site) : null,
       cursor: this.store.cursor(),
     };
   }
@@ -636,7 +672,7 @@ export class Core {
       if (note.status !== 'draft') throw conflict(`Note #${note.seq} is ${note.status}: it was already sent. Only drafts go into a round.`);
       notes.push(note);
     }
-    const explicit = this.explicitTarget(site, request.target);
+    const explicit = await this.explicitTarget(site, request.target);
 
     if (this.gated(auth, site)) {
       const sessionId = this.reviewerSession(auth);
@@ -654,7 +690,12 @@ export class Core {
     }
 
     const routed = await this.route(site, explicit, this.bindingOfAuth(auth, site), this.buildOf(notes));
-    const round = this.atomic(() => this.createRound(site, notes, routed.target, routed.routed_by, auth.token.name));
+    const round = this.atomic(() => {
+      // Routing may have taken a while. A second send of the same notes must not start a second thread.
+      const gone = notes.find((n) => this.store.getNote(n.id)?.status !== 'draft');
+      if (gone) throw conflict(`Note #${gone.seq} was already sent. Only drafts go into a round.`);
+      return this.createRound(site, notes, routed.target, routed.routed_by, auth.token.name);
+    });
     const finished = await this.finishRound(site, round);
     return { round: finished, notes: await Promise.all(ids.map((id) => this.reload(id, site, auth))), confirm_url: null };
   }
@@ -674,14 +715,44 @@ export class Core {
     this.store.insertRound(round);
     for (const note of notes) {
       this.store.setNoteState(note.id, { status: 'open', round_id: round.id, target });
-      this.emit(site.id, 'note.updated', 'sent', note.id);
+      // Announced once the new thread is known: until then a session that waits on the site would take them as nobody's.
+      if (routedBy !== 'site') this.emit(site.id, 'note.updated', 'sent', note.id);
     }
     return round;
   }
 
-  private async finishRound(site: Site, round: Round): Promise<Round> {
+  /** Starts the thread of a round and makes it the session of its notes, so what comes later on them goes there. */
+  private async startThread(site: Site, round: Round): Promise<Round> {
+    const notes = round.note_ids.map((id) => this.store.getNote(id)).filter((n): n is Note => n !== null);
+    const { t3 } = this.deliverer;
+    let result: StartResult;
+    if (!t3 || !site.repo || !site.t3_base) result = { ok: false, detail: 'This site starts a T3 thread for each round, but T3 is not set up on the service. The notes are saved.' };
+    else {
+      const text = renderRoundWake(site, round, notes, true);
+      const unknown: StartResult = { ok: false, detail: 'T3 did not answer, so it is not known whether a thread was started. Look in T3 Code before you ask for the same thing again. The notes are saved.' };
+      try {
+        result = await withTimeout(t3.start({ project: site.repo, base: site.t3_base, title: text.title, body: text.body }), DELIVERY_TIMEOUT_MS, () => unknown);
+      } catch {
+        result = unknown;
+      }
+    }
+    const target = result.ok ? result.session : null;
+    this.atomic(() => {
+      if (target) this.store.setRoundTarget(round.id, target);
+      for (const id of round.note_ids) {
+        // The new agent can be quicker than the command that started it, and may hold a note by now.
+        if (target && !this.store.getNote(id)?.target) this.store.setNoteState(id, { target });
+        this.emit(site.id, 'note.updated', 'sent', id);
+      }
+    });
+    return { ...round, target, delivery: { status: result.ok ? 'sent' : 'failed', detail: result.detail } };
+  }
+
+  private async finishRound(site: Site, sent: Round): Promise<Round> {
+    const round = sent.routed_by === 'site' ? await this.startThread(site, sent) : sent;
     let delivery: Round['delivery'];
-    if (!round.target) {
+    if (round.routed_by === 'site') delivery = round.delivery;
+    else if (!round.target) {
       delivery = { status: 'none', detail: 'No session is attached to this site, so the notes wait in the inbox until an agent lists them.' };
     } else {
       const notes = round.note_ids.map((id) => this.store.getNote(id)).filter((n): n is Note => n !== null);
@@ -755,7 +826,9 @@ export class Core {
     }
     if (!canTransition(note.status, 'claimed', 'agent')) throw conflict(`Note #${note.seq} is ${note.status}. Only an open note can be claimed.`);
     this.atomic(() => {
-      this.store.setNoteState(id, { status: 'claimed', claimed_by: session, claimed_at: now() });
+      // A round whose thread could not be started, or not for sure, belongs to whoever takes it up.
+      const adopt = !note.target && note.round_id !== null && this.store.getRound(note.round_id)?.routed_by === 'site';
+      this.store.setNoteState(id, { status: 'claimed', claimed_by: session, claimed_at: now(), ...(adopt ? { target: session } : {}) });
       this.emit(site.id, 'note.updated', 'claimed', id);
     });
     return { note: await this.reload(id, site, auth, true) };
@@ -944,7 +1017,7 @@ export class Core {
       if (auth.token.kind !== 'admin' || !origin) {
         throw notFound(`There is no site "${name}". Create it first: \`pinshift site add ${name} --origin https://staging.example.com\`.`);
       }
-      site = this.store.createSite({ name: this.siteName(name), origins: [parseOrigin(origin, 'origin')], repo: null, mode: 'staging', capture: 'element', access: 'link' });
+      site = this.store.createSite({ name: this.siteName(name), origins: [parseOrigin(origin, 'origin')], repo: null, mode: 'staging', capture: 'element', access: 'link', deliver: 'session', t3_base: null, t3_threads: false });
     }
     const page = this.pageUrl(auth, site, request.url);
     site = page.site;
@@ -1007,7 +1080,30 @@ export class Core {
     return value;
   }
 
-  createSite(body: unknown): SiteResponse {
+  /** Where the site's notes go by default. T3 is asked at once, so that a wrong path shows up here and not at the first round. */
+  private async parseDelivery(request: Record<string, unknown>, repo: string | null, current: Site | null): Promise<Pick<Site, 'deliver' | 't3_base' | 't3_threads'>> {
+    const { deliver = current?.deliver ?? 'session', t3_threads: threads = current?.t3_threads ?? false } = request;
+    if (deliver !== 'session' && deliver !== 't3') throw badRequest('deliver must be session or t3.');
+    if (typeof threads !== 'boolean') throw badRequest('t3_threads must be true or false.');
+    let base = 't3_base' in request ? optionalString(request.t3_base, 't3_base', 200) : (current?.t3_base ?? null);
+    // It becomes an argument of a command, so it must not look like an option.
+    if (base !== null && (!/^[A-Za-z0-9][A-Za-z0-9._/@+-]*$/.test(base) || base.includes('..'))) throw badRequest('t3_base must be a branch, a tag or a commit, for example origin/main.');
+    const settled = { deliver: deliver as SiteDelivery, t3_base: base, t3_threads: threads };
+    if ((deliver !== 't3' && !threads) || !['deliver', 't3_base', 't3_threads', 'repo'].some((key) => key in request)) return settled;
+
+    if (!repo || !isAbsolute(repo)) throw badRequest('Notes can only go to T3 threads when the site has a repo: the full path of the project in T3 Code. Set it with --repo.');
+    const { t3 } = this.deliverer;
+    if (!t3) throw badRequest('The service has no T3 adapter. Add "t3": {} under "adapters" in its config file and restart it, see docs/t3.md.');
+    if (deliver === 't3' && !base) {
+      base = await originDefaultBranch(repo);
+      if (!base) throw badRequest(`The default branch of ${repo} could not be read. Say what a new thread starts from with --t3-base, for example --t3-base main.`);
+    }
+    const asked = await t3.threads(repo);
+    if (!asked.ok) throw badRequest(asked.detail);
+    return { ...settled, t3_base: base };
+  }
+
+  async createSite(body: unknown): Promise<SiteResponse> {
     const request = isDict(body) ? body : {};
     const name = this.siteName(request.name);
     if (this.store.findSite(name)) throw conflict(`A site named "${name}" already exists. Pick another name, or change that one.`);
@@ -1015,11 +1111,12 @@ export class Core {
     const capture = this.parseCapture(request.capture) ?? (mode === 'production' ? 'off' : 'element');
     const origins = this.parseOrigins(request.origins);
     const access = this.parseAccess(request.access) ?? (origins.every(isLoopback) ? 'link' : 'login');
-    const site = this.store.createSite({ name, origins, repo: optionalString(request.repo, 'repo', 1000), mode, capture, access });
+    const repo = optionalString(request.repo, 'repo', 1000);
+    const site = this.store.createSite({ name, origins, repo, mode, capture, access, ...(await this.parseDelivery(request, repo, null)) });
     return { site, script_tag: this.scriptTag(site) };
   }
 
-  updateSite(id: string, body: unknown): SiteResponse {
+  async updateSite(id: string, body: unknown): Promise<SiteResponse> {
     const request = isDict(body) ? body : {};
     const current = this.siteOrThrow(id);
     const patch: Parameters<Store['updateSite']>[1] = {};
@@ -1039,6 +1136,7 @@ export class Core {
     if (capture) patch.capture = capture;
     // Turning a site into production also turns its screenshots off, unless the same call says otherwise.
     else if (mode === 'production' && current.mode !== 'production') patch.capture = 'off';
+    Object.assign(patch, await this.parseDelivery(request, patch.repo !== undefined ? patch.repo : current.repo, current));
     const site = this.store.updateSite(current.id, patch) as Site;
     // From here on a sign-in decides who gets in, so the links handed out before stop working.
     if (site.access === 'login' && current.access !== 'login') this.store.endLinks(site.id);
@@ -1203,9 +1301,12 @@ export class Core {
     const bindings = this.offered(site.id, linked && linked.site_id === site.id ? linked : null);
     const sends = items.filter((i) => i.pending.kind === 'send').map((i) => i.note);
     const routed = await this.route(site, confirmation.target, linked && linked.site_id === site.id ? linked : null, this.buildOf(sends));
-    // Only a session attached to the site can be preselected: the list below offers nothing else.
-    const preselected = routed.target && bindings.some((b) => sameSession(b.session, routed.target)) ? routed.target : null;
-    return { confirmation, site, reviewer, items, bindings, default_target: preselected, csrf: this.csrf(sessionId, confirmation.id), state: this.stateOf(items) };
+    const threads = (await this.openThreads(site)).filter((t) => !bindings.some((b) => sameSession(b.session, t.session)));
+    // Only a session the list below offers can be preselected.
+    const listed = [...bindings.map((b) => b.session), ...threads.filter((t) => !t.waiting).map((t) => t.session)];
+    const preselected = listed.find((s) => sameSession(s, routed.target)) ?? null;
+    const newThread = site.deliver === 't3' ? { picked: routed.routed_by === 'site' } : null;
+    return { confirmation, site, reviewer, items, bindings, threads, default_target: preselected, new_thread: newThread, csrf: this.csrf(sessionId, confirmation.id), state: this.stateOf(items) };
   }
 
   /**
@@ -1233,7 +1334,12 @@ export class Core {
 
     let target: SessionRef | null = null;
     const pick = form.get('target') ?? 'none';
-    if (pick !== 'none') {
+    const fresh = pick === 'new' && site.deliver === 't3';
+    if (pick.startsWith('t3:')) {
+      const open = (await this.openThreads(site)).find((t) => formatSession(t.session) === pick);
+      if (!open || open.waiting) throw new PageFailure(400, 'That thread is not available', 'It was closed, or it waits for an answer. Pick another and send again.');
+      target = open.session;
+    } else if (pick !== 'none' && !fresh) {
       const binding = this.store.getBinding(pick);
       if (!binding || binding.site_id !== site.id) throw new PageFailure(400, 'That session is not available', 'Pick one of the listed sessions and send again.');
       target = binding.session;
@@ -1265,7 +1371,7 @@ export class Core {
           reopens++;
         }
       }
-      const made = sends.length > 0 ? this.createRound(site, sends, target, target ? 'reviewer' : 'none', reviewer) : null;
+      const made = sends.length > 0 ? this.createRound(site, sends, target, target ? 'reviewer' : fresh ? 'site' : 'none', reviewer) : null;
       this.store.closeConfirmation(confirmation.id);
       // Notes whose pending items went away look different to their reviewer now.
       for (const item of items) if (!chosen.includes(item) || item.pending.kind !== 'send') this.emit(site.id, 'note.updated', 'edited', item.note.id);

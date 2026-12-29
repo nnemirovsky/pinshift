@@ -238,7 +238,27 @@ export interface Site {
   repo: string | null;
   /** How a reviewer gets in: `login` behind the site's own gateway, `link` with a secret review link. */
   access: SiteAccess;
+  deliver: SiteDelivery;
+  /** Branch, tag or commit the worktree of a new T3 thread starts from, for example `origin/main`. Set when `deliver` is `t3`. */
+  t3_base: string | null;
+  /** Whether reviewers can also pick any open T3 thread of the project in `repo`. Off by default: it shows them the thread titles. */
+  t3_threads: boolean;
   created_at: string;
+}
+
+/**
+ * Where a round goes when the reviewer picks nothing.
+ * session  to a session that is there already: the one with the page's commit, else the one heard from last.
+ * t3       to a new T3 Code thread, one per round, in a worktree of its own in the T3 project of `repo`.
+ */
+export type SiteDelivery = 'session' | 't3';
+
+/** An open T3 thread a reviewer can pick. */
+export interface OpenThread {
+  /** The label is the thread's title. */
+  session: SessionRef;
+  /** It waits for an answer from its user, and would take a round as that answer, so it cannot be picked now. */
+  waiting: boolean;
 }
 
 /**
@@ -266,8 +286,8 @@ export interface Round {
   sent_by: string;
   sent_at: string;
   target: SessionRef | null;
-  /** How the target was chosen. */
-  routed_by: 'reviewer' | 'link' | 'commit' | 'latest' | 'none';
+  /** How the target was chosen. `site`: the site starts a new T3 thread for each round. The target is null when that failed. */
+  routed_by: 'reviewer' | 'link' | 'site' | 'commit' | 'latest' | 'none';
   delivery: { status: 'sent' | 'failed' | 'none'; detail: string };
 }
 

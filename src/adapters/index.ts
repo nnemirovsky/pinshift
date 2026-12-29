@@ -22,10 +22,12 @@ export function createDeliverer(config: PinshiftConfig, deps: { cast?: CastComma
     if (codecast.url && codecast.token_file) adapters.set('codecast', createCodecastAdapter(codecast, deps.codecast));
   } else if (codecast) adapters.set('codecast', createCastCommandAdapter(codecast, deps.cast));
   // An empty object switches T3 on with every default.
-  if (config.adapters?.t3) adapters.set('t3', createT3Adapter(config.adapters.t3, deps.t3));
+  const t3 = config.adapters?.t3 ? createT3Adapter(config.adapters.t3, deps.t3) : null;
+  if (t3) adapters.set('t3', t3);
 
   return {
     supports: (provider) => adapters.has(provider),
+    ...(t3 ? { t3 } : {}),
     async deliver(delivery) {
       const adapter = adapters.get(delivery.target.provider);
       if (!adapter) {
